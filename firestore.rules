@@ -60,7 +60,7 @@ service cloud.firestore {
 
     // live ship positions, written every ~15 minutes by the GitHub job that signs in as the user "ais-bot"
     match /vessels/{id} {
-      allow read: if can('gView');
+      allow read: if can('gView') || can('rrView') || can('rmView');
       allow write: if isUser('ais-bot');
     }
 
@@ -76,16 +76,27 @@ service cloud.firestore {
       allow delete: if can('egDel') || can('settings');
     }
 
-    // Global import shipments
+    // Global import shipments: UAE (rx), KSA Riyadh (rr), KSA Makkah (rm); each branch has its own rights
+    function gR(sc, k) { return sc == 'rx' ? can('g' + k) : (sc == 'rr' || sc == 'rm') ? can(sc + k) : false; }
     match /rx/{id} {
-      allow read: if can('gView');
+      allow read: if can('gView') || isUser('backup-bot');
       allow create, update: if can('gEdit') || can('settings');
       allow delete: if can('gDel') || can('settings');
+    }
+    match /rr/{id} {
+      allow read: if can('rrView') || isUser('backup-bot');
+      allow create, update: if can('rrEdit') || can('settings');
+      allow delete: if can('rrDel') || can('settings');
+    }
+    match /rm/{id} {
+      allow read: if can('rmView') || isUser('backup-bot');
+      allow create, update: if can('rmEdit') || can('settings');
+      allow delete: if can('rmDel') || can('settings');
     }
 
     // Inspections (sc = 'eg' or 'rx')
     match /insp/{id} {
-      allow read: if (resource.data.sc == 'eg' && can('egView')) || (resource.data.sc == 'rx' && can('gView'));
+      allow read: if (resource.data.sc == 'eg' && can('egView')) || gR(resource.data.sc, 'View') || isUser('backup-bot');
       allow create, update: if can('inspEdit') || can('settings');
       allow delete: if can('inspEdit') || can('settings');
     }
@@ -115,15 +126,15 @@ service cloud.firestore {
 
     // product master: barcode -> product details
     match /products/{id} {
-      allow read: if can('egView') || can('gView') || can('settings') || isUser('backup-bot');
-      allow create, update: if can('egEdit') || can('gEdit') || can('settings');
-      allow delete: if can('egDel') || can('gDel') || can('settings');
+      allow read: if can('egView') || can('gView') || can('rrView') || can('rmView') || can('settings') || isUser('backup-bot');
+      allow create, update: if can('egEdit') || can('gEdit') || can('rrEdit') || can('rmEdit') || can('settings');
+      allow delete: if can('egDel') || can('gDel') || can('rrDel') || can('rmDel') || can('settings');
     }
 
     match /po/{id} {
-      allow read: if (resource.data.sc == 'eg' && (can('egView') || isUser('backup-bot'))) || (resource.data.sc == 'rx' && (can('gView') || isUser('backup-bot')));
-      allow create, update: if (request.resource.data.sc == 'eg' && (can('egEdit') || can('settings'))) || (request.resource.data.sc == 'rx' && (can('gEdit') || can('settings')));
-      allow delete: if (resource.data.sc == 'eg' && (can('egDel') || can('settings'))) || (resource.data.sc == 'rx' && (can('gDel') || can('settings')));
+      allow read: if (resource.data.sc == 'eg' && can('egView')) || gR(resource.data.sc, 'View') || isUser('backup-bot');
+      allow create, update: if (request.resource.data.sc == 'eg' && can('egEdit')) || gR(request.resource.data.sc, 'Edit') || can('settings');
+      allow delete: if (resource.data.sc == 'eg' && can('egDel')) || gR(resource.data.sc, 'Del') || can('settings');
     }
 
     // Matex payments

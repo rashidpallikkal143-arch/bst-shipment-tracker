@@ -84,26 +84,63 @@
   };
 
   // ---------------------------------------------------------------- after sign-in: sections by rights
+  // home: two gateways. UAE = Egypt + Global (UAE); KSA = Global Riyadh + Global Makkah. The Global branches share one screen (window.GB).
+  var SECS = { eg: 'uae', rx: 'uae', rr: 'ksa', rm: 'ksa' }, HG = '';
+  var KSA_PORTS = ['Jeddah Islamic Port', 'King Abdulaziz Port (Dammam)', 'Riyadh Dry Port', 'King Abdullah Port (Rabigh)', 'Jubail Commercial Port', 'Yanbu Commercial Port', 'Duba Port', 'Al Batha border', 'Al Haditha border', 'King Fahd Causeway', 'King Khalid Airport, Riyadh (RUH)', 'King Abdulaziz Airport, Jeddah (JED)', 'King Fahd Airport, Dammam (DMM)'];
+  var KSA_AUTH = ['ZATCA (Saudi Customs)', 'SFDA (Saudi Food & Drug Authority)', 'MEWA (Ministry of Environment, Water & Agriculture)', 'SASO / SABER', 'Port health', 'Third-party surveyor'];
+  var DL0 = { port: $('dl-port') ? $('dl-port').innerHTML : '', auth: $('dl-auth') ? $('dl-auth').innerHTML : '' };
+  var opts = function (l) { return l.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join(''); };
+  window.GBNAME = function (short) { var b = window.GB || 'rx'; return short ? (b === 'rr' ? 'Global · Riyadh' : b === 'rm' ? 'Global · Makkah' : 'Global · UAE') : (b === 'rr' ? 'BST Global Import Shipments · KSA Riyadh' : b === 'rm' ? 'BST Global Import Shipments · KSA Makkah' : 'BST Global Import Shipments · UAE'); };
+  var secOk = function (s) { return s === 'eg' ? B.can('egView') : B.canIn(s, 'View'); };
+  var gwOk = function (g) { return Object.keys(SECS).some(function (s) { return SECS[s] === g && secOk(s); }); };
+  function setBranch(b) {
+    if (window.GB === b) return; window.GB = b; LOADED.rx = false;
+    D = { stages: [], sizes: [], units: [], payments: [], shipments: [], items: [], containers: [], today: '', months: [] };
+    try { INS.rx = []; if (typeof MINIT !== 'undefined') MINIT.rx = 0; } catch (e) {}
+    var k = b !== 'rx'; if ($('dl-port')) $('dl-port').innerHTML = k ? opts(KSA_PORTS) : DL0.port; if ($('dl-auth')) $('dl-auth').innerHTML = k ? opts(KSA_AUTH) : DL0.auth;
+    SECNAME.rx = GBNAME(); }
+  window.setBranch = setBranch;
   function afterLogin() {
     var me = B.me(); $('login').style.display = 'none';
-    PW.eg = B.can('egView') ? 'session' : ''; PW.rx = B.can('gView') ? 'session' : '';
-    LOADED = { eg: false, rx: false }; ADMIN = false; APW = ''; document.body.classList.remove('admin');
+    LOADED = { eg: false, rx: false }; window.GB = ''; setBranch('rx');
+    PW.eg = B.can('egView') ? 'session' : ''; PW.rx = 'session';
+    ADMIN = false; APW = ''; document.body.classList.remove('admin');
     label(); $('hm-lock').textContent = 'Sign out (' + (me.name || me.userId) + ')';
-    if (PW.eg && !PW.rx) { enterSec('eg'); return; } if (PW.rx && !PW.eg) { enterSec('rx'); return; }
-    showHome();
+    var ok = Object.keys(SECS).filter(secOk); if (ok.length === 1) { openSection(ok[0]); return; }
+    HG = ''; showHome();
   }
-  window.homeRender = function () { ['eg', 'rx'].forEach(function (s) { $('hc-' + s).classList.toggle('ok', !!PW[s]); $('hc-' + s).style.opacity = PW[s] ? '' : '.55';
-    $('hs-' + s).textContent = PW[s] ? '🔓 Click to open' : '⛔ No access for your user ID'; }); };
-  window.pick = function (sec) { HSEL = sec; $('home').style.display = 'flex'; $('hp').style.display = 'block'; $('hp-t').textContent = SECNAME[sec];
+  window.homeRender = function () {
+    if (!B.me()) return;
+    if (HG && !gwOk(HG)) HG = ''; var only = ['uae', 'ksa'].filter(gwOk); if (!HG && only.length === 1) HG = only[0];
+    $('hm-gws').style.display = HG ? 'none' : ''; $('hm-uae').style.display = HG === 'uae' ? '' : 'none'; $('hm-ksa').style.display = HG === 'ksa' ? '' : 'none';
+    document.querySelectorAll('.hm-bk button').forEach(function (b) { b.style.visibility = only.length > 1 ? '' : 'hidden'; });
+    ['uae', 'ksa'].forEach(function (g) { var ok = gwOk(g); $('hg-' + g).style.opacity = ok ? '' : '.55'; $('hg-' + g).classList.toggle('ok', ok); $('hgs-' + g).textContent = ok ? '🔓 Click to open' : '⛔ No access for your user ID'; });
+    Object.keys(SECS).forEach(function (s) { var ok = secOk(s); $('hc-' + s).classList.toggle('ok', ok); $('hc-' + s).style.opacity = ok ? '' : '.55';
+      $('hs-' + s).textContent = ok ? '🔓 Click to open' : '⛔ No access for your user ID'; }); };
+  $('hg-uae').onclick = function () { if (!gwOk('uae')) return pick('uae'); HG = 'uae'; $('hp').style.display = 'none'; homeRender(); };
+  $('hg-ksa').onclick = function () { if (!gwOk('ksa')) return pick('ksa'); HG = 'ksa'; $('hp').style.display = 'none'; homeRender(); };
+  document.querySelectorAll('.hm-bk button').forEach(function (b) { b.onclick = function () { HG = ''; $('hp').style.display = 'none'; homeRender(); }; });
+  ['rr', 'rm'].forEach(function (s) { $('hc-' + s).onclick = function () { openSection(s); }; });
+  window.pick = function (sec) { HSEL = sec; $('home').style.display = 'flex'; $('hp').style.display = 'block'; $('hp-t').textContent = { uae: 'UAE', ksa: 'KSA', rr: 'KSA · Riyadh Global import', rm: 'KSA · Makkah Global import', rx: 'UAE · BST Global Import Shipments' }[sec] || SECNAME[sec];
     document.querySelector('#hp .hm-row').style.display = 'none'; $('hp-m').textContent = 'Your user ID does not have access to this section. Ask your admin to give you the "view" right.'; };
   window.savePw = function (sec, pw) { PW[sec] = pw; };
+  window.openSection = function (sec) { if (!secOk(sec)) { pick(sec); return; } HG = SECS[sec]; if (sec !== 'eg') setBranch(sec); enterSec(sec === 'eg' ? 'eg' : 'rx'); };
+  // top tabs: the sections of the open gateway
+  function tabs() { var cur = window.CURSEC === 'eg' ? 'eg' : window.GB || 'rx', g = SECS[cur], l = [cur];
+    var NM = { eg: 'Egypt', rx: 'BST Global Import Shipments', rr: 'Riyadh · Global import', rm: 'Makkah · Global import' };
+    var bar = document.querySelector('.tabs'); if (!bar) return;
+    bar.innerHTML = '<button type="button" class="gwtag" title="Back to the sections">' + (g === 'ksa' ? 'KSA' : 'UAE') + ' ▾</button>' + l.map(function (s) { return '<button type="button" data-sec="' + s + '" id="t-' + s + '" class="' + (s === cur ? 'on' : '') + '">' + NM[s] + (s === 'eg' ? '<span class="n" id="n-eg"></span>' : s === cur ? '<span class="n" id="n-rx"></span>' : '') + '</button>'; }).join('');
+    bar.querySelectorAll('[data-sec]').forEach(function (b) { b.onclick = function () { openSection(b.dataset.sec); }; });
+    bar.querySelector('.gwtag').onclick = function () { HG = g; showHome(); }; }
   var _enter = window.enterSec;
   window.enterSec = function (sec) {
-    if (!PW[sec]) { pick(sec); return; }
-    window.CURSEC = sec; var edit = B.can(sec === 'eg' ? 'egEdit' : 'gEdit') || (sec === 'eg' && B.can('mxEdit')) || B.can('inspEdit');
+    if (sec === 'rx' && !B.canIn(window.GB || 'rx', 'View')) { pick(window.GB || 'rx'); return; }
+    if (sec === 'eg' && !PW.eg) { pick('eg'); return; }
+    window.CURSEC = sec; if (sec === 'eg') HG = 'uae'; var edit = B.can(sec === 'eg' ? 'egEdit' : 'gEdit') || (sec === 'eg' && B.can('mxEdit')) || B.can('inspEdit');
     ADMIN = !!edit; APW = edit ? 'session' : ''; document.body.classList.toggle('admin', ADMIN);
     document.body.classList.toggle('nodel', !B.can(sec === 'eg' ? 'egDel' : 'gDel'));
-    _enter(sec); label();
+    document.body.classList.toggle('ksa', sec === 'rx' && window.GB !== 'rx');
+    tabs(); _enter(sec); tabs(); label();
   };
   window.setAdmin = function () { label(); };
   window.adminOut = function () { label(); };
@@ -112,7 +149,7 @@
   $('hm-lock').insertAdjacentHTML('beforebegin', '<div><button id="hm-acc" class="hm-lk" type="button" style="text-decoration:none;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:20px;padding:6px 14px;color:#fff">👤 My account · users · settings</button></div>');
   $('hm-acc').onclick = openAccount;
   $('hm-lock').onclick = function () { if (!confirm('Sign out of the tracker on this device?')) return; signOut(); };
-  function signOut() { B.signOut().then(function () { PW.eg = PW.rx = ''; LOADED = { eg: false, rx: false }; E = null; D = { stages: [], sizes: [], units: [], payments: [], shipments: [], items: [], containers: [], today: '', months: [] }; ADMIN = false; document.body.classList.remove('admin'); showLogin('You are signed out.'); }); }
+  function signOut() { B.signOut().then(function () { PW.eg = PW.rx = ''; HG = ''; window.GB = 'rx'; LOADED = { eg: false, rx: false }; E = null; D = { stages: [], sizes: [], units: [], payments: [], shipments: [], items: [], containers: [], today: '', months: [] }; ADMIN = false; document.body.classList.remove('admin'); showLogin('You are signed out.'); }); }
 
   // ---------------------------------------------------------------- my account
   function rightsChips(r) { r = r || {}; if (r.admin) return '<span class="rch a">Full admin</span>';
@@ -145,7 +182,7 @@
   function ago(iso) { var m = Math.round((Date.now() - new Date(iso)) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
   function drawUsers() { $('us-l').innerHTML = USERS.map(function (u, i) { return '<tr class="' + (u.active ? '' : 'off') + '"><td><b>' + esc(u.name) + '</b></td><td>' + esc(u.userId) + '</td><td>' + rightsChips(u.rights) + '</td><td>' +
     (u.active ? '<span class="chip cg">Active</span>' : '<span class="chip cr">Switched off</span>') + '</td><td data-label="Last sign-in">' + (LASTIN[u.uid] ? esc(fmtAt(LASTIN[u.uid].at)) + '<div class="mu" style="font-size:11.5px">' + esc(ago(LASTIN[u.uid].at) + ' · ' + (LASTIN[u.uid].device || '')) + '</div>' : '<span class="mu">—</span>') + '</td><td><button type="button" class="sm" data-ued="' + i + '">Edit</button></td></tr>'; }).join('') || '<tr><td colspan="5" class="mu">No users.</td></tr>'; }
-  function userForm(u) { var isNew = !u; u = u || { name: '', userId: '', rights: { egView: true, gView: true }, active: true }; var me = B.me(), self = !isNew && me && u.uid === me.uid;
+  function userForm(u) { var isNew = !u; u = u || { name: '', userId: '', rights: {}, active: true }; var me = B.me(), self = !isNew && me && u.uid === me.uid;
     $('us-f').style.display = ''; $('us-f').innerHTML = '<h3>' + (isNew ? 'Add a user' : 'Edit ' + esc(u.name)) + '</h3><div class="g" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
       '<label>Name<input id="uf-n" value="' + esc(u.name) + '" placeholder="e.g. Abdul Nasar"></label><label>User ID (for signing in)<input id="uf-u" value="' + esc(u.userId) + '"' + (isNew ? ' placeholder="e.g. nasar"' : '') + ' autocapitalize="none" autocomplete="off"></label>' +
       (isNew ? '<label>Password (at least 6)<input id="uf-p" type="text" autocomplete="off" placeholder="Give this to the person"></label>' : '<label>Status<select id="uf-a"><option value="1"' + (u.active ? ' selected' : '') + '>Active</option><option value="0"' + (u.active ? '' : ' selected') + '>Switched off (no access)</option></select></label>') +

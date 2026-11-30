@@ -11,7 +11,7 @@
   var MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   var monOf = function (d) { d = String(d || ''); return /^\d{4}-\d\d/.test(d) ? MON[Number(d.slice(5, 7)) - 1] + ' ' + d.slice(0, 4) : ''; };
   var monKey = function (m) { var x = /^([A-Z]{3}) (\d{4})$/.exec(String(m || '')); return x ? Number(x[2]) * 12 + MON.indexOf(x[1]) : 0; };
-  var SECN = { eg: 'Egypt', rx: 'BST Global Import' };
+  var SECN = { eg: 'Egypt' }; Object.defineProperty(SECN, 'rx', { get: function () { return window.GBNAME ? GBNAME() : 'BST Global Import'; } });
   var canEdit = function (sc) { return B.can(sc === 'eg' ? 'egEdit' : 'gEdit'); };
   var canDel = function (sc) { return B.can(sc === 'eg' ? 'egDel' : 'gDel'); };
   var canView = function (sc) { return B.can(sc === 'eg' ? 'egView' : 'gView'); };
@@ -576,7 +576,7 @@
     var both = canView('eg') && canView('rx'), d = new Date(), first = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01';
     var last = new Date(d.getFullYear(), d.getMonth() + 1, 0), lastS = last.getFullYear() + '-' + String(last.getMonth() + 1).padStart(2, '0') + '-' + String(last.getDate()).padStart(2, '0');
     var g = [['month', 'Month-wise'], ['date', 'Date-wise'], ['item', 'Item-wise'], ['cont', 'Container-wise'], ['sup', 'Supplier-wise'], ['shp', 'Shipper-wise'], ['po', 'Open purchase orders / schedules']];
-    $('rp-f').innerHTML = '<label>Section<select id="rp-s">' + (canView('eg') ? '<option value="eg"' + (sc === 'eg' ? ' selected' : '') + '>Egypt</option>' : '') + (canView('rx') ? '<option value="rx"' + (sc === 'rx' ? ' selected' : '') + '>BST Global Import</option>' : '') + (both ? '<option value="both">Both sections</option>' : '') + '</select></label>' +
+    $('rp-f').innerHTML = '<label>Section<select id="rp-s">' + (canView('eg') ? '<option value="eg"' + (sc === 'eg' ? ' selected' : '') + '>Egypt</option>' : '') + (canView('rx') ? '<option value="rx"' + (sc === 'rx' ? ' selected' : '') + '>' + esc(SECN.rx) + '</option>' : '') + (both ? '<option value="both">Both sections</option>' : '') + '</select></label>' +
       '<label>From<input type="date" id="rp-a" value="' + first + '"></label><label>To<input type="date" id="rp-b" value="' + lastS + '"></label>' +
       '<label>Date used<select id="rp-k"><option value="disp">Dispatch date (actual, else planned)</option><option value="arr">Arrival / ETA</option><option value="del">Warehouse delivery date</option><option value="any">Any of these dates</option></select></label>' +
       '<div class="ck">' + g.map(function (x) { return '<label><input type="checkbox" data-rg="' + x[0] + '" checked> ' + x[1] + '</label>'; }).join('') + '<label><input type="checkbox" id="rp-u"> Include entries without a date</label></div>' +
@@ -651,7 +651,7 @@
         var qtyTxt = function (l) { var m = {}; l.forEach(function (i) { if (i.qty !== '' && !isNaN(Number(i.qty))) m[i.unit || 'units'] = (m[i.unit || 'units'] || 0) + Number(i.qty); }); var ks = Object.keys(m); return ks.length ? ks.map(function (u) { return fmtN(m[u]) + ' ' + esc(u); }).join(' · ') : '-'; };
         var allIt = function (l) { var o = []; l.forEach(function (s) { o = o.concat(itemsOf(s.key)); }); return o; };
         var openPO2 = pos.filter(function (p) { return p.status !== 'Fully shipped' && p.status !== 'Cancelled'; });
-        h += '<h2>BST Global Import · shipments</h2><div class="kp">' + [['Shipments', t2.n], ['Containers', t2.c], ['Delivered / booked', t2.del], ['In transit', t2.tr], ['At port / customs', t2.port], ['Quantity', qtyTxt(allIt(S))], ['Open POs', openPO2.length]]
+        h += '<h2>' + esc(SECN.rx) + ' · shipments</h2><div class="kp">' + [['Shipments', t2.n], ['Containers', t2.c], ['Delivered / booked', t2.del], ['In transit', t2.tr], ['At port / customs', t2.port], ['Quantity', qtyTxt(allIt(S))], ['Open POs', openPO2.length]]
           .map(function (x) { return '<div><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('') + '</div>';
         var ref = function (s) { return esc([s.invoice, s.po && 'PO ' + s.po, s.pi && 'PI ' + s.pi].filter(Boolean).join(' · ') || s.key); };
         if (!S.length) h += '<div class="nt" style="margin-top:8px">No Global shipments in this period.</div>';

@@ -165,3 +165,11 @@ Fields added: egc, dEgcArr, dEgc, bat, dBatArr, dBat, etaManual, ftEgc/feEgc, ft
 - Replies arrive in **Driver updates** on the Egypt dashboard. **Apply ▸** moves the shipment forward to that step with the date (never backwards); **Dismiss** ignores it. 📍 Map opens the driver's location.
 - **Morning round · 9:00 UAE** lists every truck on the way, who was asked today and the last driver update. From 9:00 Dubai time a banner shows how many trucks are not asked yet. "🔔 Remind me at 9:00" turns on a browser notification (while the app is open).
 - Links are stored in `drvlinks`, replies in `driverUpdates` (see `firestore.rules`: anyone with a valid link can only add a new update for that truck).
+
+## UAE and KSA gateways
+
+- The home screen has two gateways. **UAE** opens Egypt and BST Global Import Shipments (as before). **KSA** opens **Riyadh · Global import** and **Makkah · Global import**.
+- Riyadh and Makkah use the same Global screens (dashboard, entry form, POs, inspections, Excel, reports, tracker) with their own data: Firestore collections `rr` (Riyadh) and `rm` (Makkah); UAE Global stays in `rx`. Inspections and POs carry `sc` = `rr` / `rm`.
+- Rights per branch (Users & rights): *KSA Riyadh Global: view / add & edit / delete* and *KSA Makkah Global: view / add & edit / delete*. The old Global rights are now labelled *UAE Global import*. A user with only one section's right goes straight into it.
+- In Riyadh and Makkah the port and authority pick-lists are Saudi (Jeddah Islamic Port, King Abdulaziz Port Dammam, Riyadh Dry Port, airports, Al Batha, Al Haditha; ZATCA, SFDA, MEWA, SASO/SABER). Any other value can still be typed.
+- The nightly backup includes Riyadh and Makkah.

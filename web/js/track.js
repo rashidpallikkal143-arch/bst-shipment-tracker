@@ -12,10 +12,10 @@
   var CACHE = { at: 0, eg: [], rx: [], items: [], conts: [] }, LAST = [], SEL = null;
 
   function load(force) {
-    if (!force && Date.now() - CACHE.at < 60000) return Promise.resolve(CACHE);
+    var gb = window.GB || 'rx'; if (!force && Date.now() - CACHE.at < 60000 && CACHE.gb === gb) return Promise.resolve(CACHE);
     var call = function (n) { return window.BST && BST.call ? BST.call(n) : Promise.reject(new Error('not signed in')); };
     return Promise.all([can('egView') ? call('getEgyptData').catch(function () { return null; }) : null, can('gView') ? call('getData').catch(function () { return null; }) : null]).then(function (x) {
-      CACHE = { at: Date.now(), eg: x[0] && x[0].rows || [], rx: x[1] && x[1].shipments || [], items: x[1] && x[1].items || [], conts: x[1] && x[1].containers || [] }; return CACHE; }); }
+      CACHE = { gb: gb, at: Date.now(), eg: x[0] && x[0].rows || [], rx: x[1] && x[1].shipments || [], items: x[1] && x[1].items || [], conts: x[1] && x[1].containers || [] }; return CACHE; }); }
 
   // ------------------------------------------------------------------ one shape for both sections
   function egItems(r) { return typeof egParseItems === 'function' ? egParseItems(r.items) : []; }
@@ -60,7 +60,7 @@
     if (s.ata && !dl && s.freeEnd) add(s.freeEnd, 'Free days end (detention / demurrage after this)', port, '⏱', s.freeEnd <= today());
     if (s.whDate) add(s.whDate, 'Delivered to warehouse', 'BST warehouse, UAE', '✅');
     var late = !dl && s.eta && !s.ata && s.eta < today();
-    return { sc: 'rx', id: s._doc, raw: s, ref: (cs[0] && cs[0].no) || s.bl || s.key, sub: 'Global · ' + s.key + (s.month ? ' · ' + s.month : ''),
+    return { sc: 'rx', id: s._doc, raw: s, ref: (cs[0] && cs[0].no) || s.bl || s.key, sub: (window.GBNAME ? GBNAME(true) : 'Global') + ' · ' + s.key + (s.month ? ' · ' + s.month : ''),
       status: s.stage || 'Open', alert: late ? 'ETA passed' : '', done: dl,
       rows: [['Current Status', s.stage || 'Open'], ['Section', 'Global (' + (mode === '✈️' ? 'air' : 'sea') + ')'], ['Origin', s.country], ['Destination', port],
         ['Consignment', [cs.length ? cs.length + ' container' + (cs.length > 1 ? 's' : '') + (cs[0] && cs[0].size ? ' · ' + cs[0].size : '') : (s.contQty ? s.contQty + ' × ' + (s.contSize || 'container') : ''), its.length ? its.length + ' item' + (its.length > 1 ? 's' : '') : ''].filter(Boolean).join(' · ')],
@@ -107,7 +107,7 @@
       .then(function () { $('tk-go').disabled = false; }); }
   function list(l) {
     $('tk-n').textContent = l.length + ' shipments found';
-    $('tk-out').innerHTML = '<div class="tk-list">' + l.slice(0, 60).map(function (x, i) { return '<button type="button" class="tk-li" data-tk="pick" data-i="' + i + '"><span class="tk-tag ' + x.sc + '">' + (x.sc === 'eg' ? 'Egypt' : 'Global') + '</span><span><b>' + esc(x.ref) + '</b><br><small>' + esc(x.sub) + (x.rows[5] && x.rows[5][1] ? ' · ' + esc(x.rows[5][1]) : '') + '</small></span><span class="tk-st' + (x.done ? ' ok' : /overdue|passed/i.test(x.alert) ? ' late' : x.alert ? ' due' : '') + '">' + esc(x.status) + (x.alert ? '<br><small>' + esc(x.alert) + '</small>' : '') + '</span></button>'; }).join('') + '</div>' +
+    $('tk-out').innerHTML = '<div class="tk-list">' + l.slice(0, 60).map(function (x, i) { return '<button type="button" class="tk-li" data-tk="pick" data-i="' + i + '"><span class="tk-tag ' + x.sc + '">' + (x.sc === 'eg' ? 'Egypt' : (window.GBNAME ? GBNAME(true) : 'Global')) + '</span><span><b>' + esc(x.ref) + '</b><br><small>' + esc(x.sub) + (x.rows[5] && x.rows[5][1] ? ' · ' + esc(x.rows[5][1]) : '') + '</small></span><span class="tk-st' + (x.done ? ' ok' : /overdue|passed/i.test(x.alert) ? ' late' : x.alert ? ' due' : '') + '">' + esc(x.status) + (x.alert ? '<br><small>' + esc(x.alert) + '</small>' : '') + '</span></button>'; }).join('') + '</div>' +
       (l.length > 60 ? '<div class="mu">Showing the first 60. Type more of the number to narrow it down.</div>' : ''); }
   function show(x, fromList) {
     $('tk-n').textContent = '';
@@ -127,7 +127,7 @@
   function openDet(x) { if (!x) return; var r;
     if (x.sc === 'eg') { r = E.rows.filter(function (y) { return y.row === x.id; })[0]; if (r) { close(); egDetail(r); } }
     else { r = D.shipments.filter(function (y) { return y._doc === x.id; })[0]; if (r) { close(); rxDetail(r); } }
-    if (!r) alert('Open the ' + (x.sc === 'eg' ? 'Egypt' : 'Global') + ' section first to see the full details.'); }
+    if (!r) alert('Open the ' + (x.sc === 'eg' ? 'Egypt' : (window.GBNAME ? GBNAME(true) : 'Global')) + ' section first to see the full details.'); }
 
   var css = document.createElement('style');
   css.textContent = [

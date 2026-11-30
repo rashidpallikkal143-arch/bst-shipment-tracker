@@ -14,7 +14,9 @@
   var RIGHTS = [
     ['admin', 'Full admin (all rights)'], ['users', 'Manage users'],
     ['egView', 'Egypt: view'], ['egEdit', 'Egypt: add & edit'], ['egDel', 'Egypt: delete'],
-    ['gView', 'Global import: view'], ['gEdit', 'Global import: add & edit'], ['gDel', 'Global import: delete'],
+    ['gView', 'UAE Global import: view'], ['gEdit', 'UAE Global import: add & edit'], ['gDel', 'UAE Global import: delete'],
+    ['rrView', 'KSA Riyadh Global: view'], ['rrEdit', 'KSA Riyadh Global: add & edit'], ['rrDel', 'KSA Riyadh Global: delete'],
+    ['rmView', 'KSA Makkah Global: view'], ['rmEdit', 'KSA Makkah Global: add & edit'], ['rmDel', 'KSA Makkah Global: delete'],
     ['inspEdit', 'Inspections: add & edit'], ['mxView', 'Matex payments: view'], ['mxEdit', 'Matex payments: add & edit'],
     ['settings', 'Settings, import & backup']
   ];
@@ -183,7 +185,14 @@
   // ------------------------------------------------------------------ session + rights
   var S = null, ME = null, SET = null;
   var ready = (MODE === 'firebase' ? firebaseStore() : demoStore()).then(function (x) { S = x; return x; });
-  var can = function (r) { return !!(ME && ME.active !== false && ME.rights && (ME.rights.admin || ME.rights[r])); };
+  var canRaw = function (r) { return !!(ME && ME.active !== false && ME.rights && (ME.rights.admin || ME.rights[r])); };
+  // Global import has three branches with the same screens: UAE (rx), KSA Riyadh (rr), KSA Makkah (rm).
+  // window.GB is the branch open now; the Global rights gView/gEdit/gDel and the 'rx' data mean that branch.
+  var GBR = { rx: { n: 'UAE', View: 'gView', Edit: 'gEdit', Del: 'gDel' }, rr: { n: 'KSA · Riyadh', View: 'rrView', Edit: 'rrEdit', Del: 'rrDel' }, rm: { n: 'KSA · Makkah', View: 'rmView', Edit: 'rmEdit', Del: 'rmDel' } };
+  var GC = function () { var b = window.GB; return GBR[b] ? b : 'rx'; };
+  var GMAP = { gView: 'View', gEdit: 'Edit', gDel: 'Del' };
+  var can = function (r) { return canRaw(GMAP[r] ? GBR[GC()][GMAP[r]] : r); };
+  var canIn = function (br, k) { return !!GBR[br] && canRaw(GBR[br][k]); };
   var need = function (r) { if (!can(r)) throw err('You do not have permission for this. Ask your admin to give you the right.'); };
   function loadSettings() { return S.db.get('settings', 'main').then(function (x) { var d = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)); x = x || {};
     ['transitDays', 'egMonths', 'egLists', 'rx', 'track', 'egFree'].forEach(function (k) { if (x[k] !== undefined && x[k] !== null) d[k] = x[k]; });
@@ -253,7 +262,7 @@
   API.deleteEgyptEntry = function (o) { need('egDel'); return S.db.del('eg', o.row).then(function () { return true; }); };
 
   // ------------------------------------------------------------------ Global import
-  API.getData = function () { need('gView'); return Promise.all([loadSettings(), S.db.all('rx')]).then(function (x) {
+  API.getData = function () { need('gView'); return Promise.all([loadSettings(), S.db.all(GC())]).then(function (x) {
     var shipments = [], items = [], containers = [];
     x[1].forEach(function (d) { var o = {}; RX_KEYS.forEach(function (k) { o[k] = s_(d[k]); }); o.key = rxKey(o); if (!o.key) return; o._doc = d._id; shipments.push(o);
       (d.items || []).forEach(function (i) { items.push({ invoice: o.key, desc: s_(i.desc), qty: s_(i.qty), unit: s_(i.unit), remarks: s_(i.remarks), inv: s_(i.inv), barcode: s_(i.barcode), batch: s_(i.batch) }); });
@@ -264,7 +273,7 @@
   API.saveShipment = function (s, oldKey) { need('gEdit');
     if (!String(s.invoice || '').trim() && !s.po && !s.pi && !s.refId) { var t = new Date(); s.refId = 'BST-' + t.toISOString().slice(2, 10).replace(/-/g, '') + '-' + t.toTimeString().slice(0, 8).replace(/:/g, ''); }
     var newKey = rxKey(s);
-    return S.db.all('rx').then(function (docs) {
+    return S.db.all(GC()).then(function (docs) {
       var key = oldKey || newKey, cur = findRx(docs, key);
       if (key !== newKey) { var dup = findRx(docs, newKey); if (dup && (!cur || dup._id !== cur._id)) throw err('A shipment with this reference already exists'); }
       if (!cur && !oldKey) { var d2 = findRx(docs, newKey); if (d2) throw err('A shipment with this reference already exists'); }
@@ -273,21 +282,22 @@
       data.containers = (s.containers || []).filter(function (c) { return String(c.no || '').trim(); }).map(function (c) { return { no: s_(c.no).trim(), size: s_(c.size), seal: s_(c.seal), remarks: s_(c.remarks) }; });
       data.updated = today(); data.by = ME.userId || '';
       var id = cur ? cur._id : genId('S'); if (!cur) { data.created = new Date().toISOString(); data.createdBy = ME.userId || ''; } else { data.created = cur.created || ''; data.createdBy = cur.createdBy || cur.by || ''; }
-      return S.db.set('rx', id, data).then(function () { return newKey; }); }); };
-  API.advanceStage = function (key) { need('gEdit'); return Promise.all([loadSettings(), S.db.all('rx')]).then(function (x) {
+      return S.db.set(GC(), id, data).then(function () { return newKey; }); }); };
+  API.advanceStage = function (key) { need('gEdit'); return Promise.all([loadSettings(), S.db.all(GC())]).then(function (x) {
     var cur = findRx(x[1], key); if (!cur) throw err('Shipment not found');
     var st = SET.rx.stages, next = st[Math.min(Math.max(st.indexOf(cur.stage), -1) + 1, st.length - 1)], up = { stage: next, updated: today() };
     if (next === 'Delivered to warehouse' && !cur.whDate) up.whDate = today();
-    return S.db.merge('rx', cur._id, up).then(function () { return next; }); }); };
-  API.deleteShipment = function (key) { need('gDel'); return S.db.all('rx').then(function (docs) { var cur = findRx(docs, key); return cur ? S.db.del('rx', cur._id) : null; }).then(function () { return true; }); };
+    return S.db.merge(GC(), cur._id, up).then(function () { return next; }); }); };
+  API.deleteShipment = function (key) { need('gDel'); return S.db.all(GC()).then(function (docs) { var cur = findRx(docs, key); return cur ? S.db.del(GC(), cur._id) : null; }).then(function () { return true; }); };
 
   // ------------------------------------------------------------------ Inspections + Matex payments
   var TAB = { egInsp: { col: 'insp', sc: 'eg', view: 'egView', edit: 'inspEdit', keys: INSP_KEYS }, rxInsp: { col: 'insp', sc: 'rx', view: 'gView', edit: 'inspEdit', keys: INSP_KEYS },
     matex: { col: 'matex', view: 'mxView', edit: 'mxEdit', keys: MX_KEYS } };
-  API.getTab = function (kind) { var t = TAB[kind]; if (!t) throw err('Unknown table: ' + kind); need(t.view);
+  var tabOf = function (kind) { var t = TAB[kind]; if (!t) throw err('Unknown table: ' + kind); return kind === 'rxInsp' ? Object.assign({}, t, { sc: GC() }) : t; };
+  API.getTab = function (kind) { var t = tabOf(kind); need(t.view);
     return (t.sc ? S.db.all(t.col, 'sc', t.sc) : S.db.all(t.col)).then(function (docs) { return docs.map(function (d) { var o = {};
       t.keys.forEach(function (k) { o[k] = (k === 'amount' || k === 'paid') ? (d[k] === '' || d[k] === undefined || isNaN(Number(d[k])) ? '' : Number(d[k])) : s_(d[k]); }); o.id = o.id || d._id; return o; }); }); };
-  API.saveTabRow = function (kind, rec) { var t = TAB[kind]; if (!t) throw err('Unknown table: ' + kind); need(t.edit);
+  API.saveTabRow = function (kind, rec) { var t = tabOf(kind); need(t.edit);
     if (t.sc && !String(rec.invoice || '').trim()) throw err('Invoice number is required for an inspection record');
     var id = rec.id || genId('R'), data = {}; t.keys.forEach(function (k) { if (rec[k] !== undefined) data[k] = (k === 'amount' || k === 'paid') && rec[k] !== '' ? Number(rec[k]) : s_(rec[k]); });
     data.id = id; data.updated = today(); data.by = ME.userId || ''; if (t.sc) data.sc = t.sc;
@@ -296,14 +306,15 @@
 
   // ------------------------------------------------------------------ Purchase orders / schedules (sc = 'eg' or 'rx')
   var PO_KEYS = ['poNo', 'poDate', 'kind', 'supplier', 'shipper', 'brand', 'origin', 'country', 'month', 'sched', 'port', 'payment', 'status', 'remarks'];
-  var PO_R = { eg: { view: 'egView', edit: 'egEdit', del: 'egDel' }, rx: { view: 'gView', edit: 'gEdit', del: 'gDel' } };
-  var poRight = function (sc, k) { var r = PO_R[sc]; if (!r) throw err('Unknown section'); if (!can(r[k]) && !can('settings')) throw err('You do not have the right to do this.'); };
+  var PO_R = { eg: { view: 'egView', edit: 'egEdit', del: 'egDel' }, rx: { view: 'gView', edit: 'gEdit', del: 'gDel' }, rr: { view: 'rrView', edit: 'rrEdit', del: 'rrDel' }, rm: { view: 'rmView', edit: 'rmEdit', del: 'rmDel' } };
+  var poSc = function (sc) { return sc === 'rx' ? GC() : sc; };
+  var poRight = function (sc, k) { var r = PO_R[sc]; if (sc !== 'eg') { r = { view: GBR[sc] ? GBR[sc].View : '', edit: GBR[sc] ? GBR[sc].Edit : '', del: GBR[sc] ? GBR[sc].Del : '' }; if (!r.view) r = null; } if (r && sc !== 'eg') { if (!canRaw(r[k]) && !canRaw('settings')) throw err('You do not have the right to do this.'); return; } if (!r) throw err('Unknown section'); if (!can(r[k]) && !can('settings')) throw err('You do not have the right to do this.'); };
   var poItems = function (l) { return (l || []).map(function (i) { return { desc: s_(i.desc).trim(), pack: s_(i.pack).trim(), qty: s_(i.qty).trim(), unit: s_(i.unit).trim(), ctn: s_(i.ctn).trim(), pallets: s_(i.pallets).trim() }; })
     .filter(function (i) { return i.desc || i.qty || i.ctn; }); };
-  API.getPOs = function (sc) { poRight(sc, 'view'); return S.db.all('po', 'sc', sc).then(function (l) { return l.map(function (d) { var o = { id: d._id, sc: sc };
+  API.getPOs = function (sc) { sc = poSc(sc); poRight(sc, 'view'); return S.db.all('po', 'sc', sc).then(function (l) { return l.map(function (d) { var o = { id: d._id, sc: sc };
     PO_KEYS.forEach(function (k) { o[k] = s_(d[k]); }); o.items = poItems(d.items); o.links = (d.links || []).slice(); o.created = s_(d.created); o.by = s_(d.by); o.updated = s_(d.updated); o.fromEg = s_(d.fromEg); return o; })
     .sort(function (a, b) { return (a.status === 'Cancelled') - (b.status === 'Cancelled') || String(a.sched || a.poDate || '9').localeCompare(String(b.sched || b.poDate || '9')); }); }); };
-  API.savePO = function (o) { var sc = o.sc; poRight(sc, 'edit');
+  API.savePO = function (o) { var sc = poSc(o.sc); poRight(sc, 'edit');
     if (!String(o.poNo || '').trim()) throw err('Enter the PO / schedule number (or name).');
     var data = { sc: sc }; PO_KEYS.forEach(function (k) { if (o[k] !== undefined) data[k] = s_(o[k]).trim(); }); data.items = poItems(o.items);
     if (!data.items.length) throw err('Add at least one item line.');
@@ -436,14 +447,15 @@
     var at = new Date().toISOString(), id = at.replace(/\D/g, '').slice(0, 17) + '-' + Math.random().toString(36).slice(2, 7);
     return S.db.set('activity', id, { at: at, uid: ME.uid, userId: ME.userId || '', name: ME.name || '', action: action, section: section || '', ref: s_(ref).slice(0, 200), detail: s_(detail).slice(0, 300), device: device() }).catch(function (e) { console.warn('activity log', e); }); }
   var egRef = function (d) { return d ? (d.month || '') + ' · SR ' + (d.sr || '') + ' · INV ' + (d.inv || '-') + (d.container ? ' · ' + d.container : '') : ''; };
-  var TABNAME = { egInsp: ['Egypt', 'inspection'], rxInsp: ['Global import', 'inspection'], matex: ['Egypt', 'Matex payment'] };
+  var GNAME = function () { return GC() === 'rx' ? 'Global import' : 'Global import · ' + GBR[GC()].n; };
+  var TABNAME = { egInsp: ['Egypt', 'inspection'], rxInsp: [GNAME(), 'inspection'], matex: ['Egypt', 'Matex payment'] };
   // what each change is called in the history; pre() reads the record before it is deleted
   var LOG = {
     saveEgyptEntry: { pre: function (o) { return o.row ? S.db.get('eg', o.row) : null; }, f: function (a, r, pre) { var v = a[0].v || {}; return [a[0].row ? 'Edited Egypt container' : 'Added Egypt container', 'Egypt', a[0].row ? egRef(pre) : (r && r.month || a[0].month) + ' · INV ' + (v.inv || '-') + (v.container ? ' · ' + v.container : '')]; } },
     deleteEgyptEntry: { pre: function (o) { return S.db.get('eg', o.row); }, f: function (a, r, pre) { return ['Deleted Egypt container', 'Egypt', egRef(pre)]; } },
-    saveShipment: { f: function (a, r) { return [a[1] ? 'Edited shipment' : 'Added shipment', 'Global import', r + (a[0].supplier ? ' · ' + a[0].supplier : ''), a[1] && a[1] !== r ? 'reference changed from ' + a[1] : '']; } },
-    advanceStage: { f: function (a, r) { return ['Moved shipment to next stage', 'Global import', a[0], 'now: ' + r]; } },
-    deleteShipment: { f: function (a) { return ['Deleted shipment', 'Global import', a[0]]; } },
+    saveShipment: { f: function (a, r) { return [a[1] ? 'Edited shipment' : 'Added shipment', GNAME(), r + (a[0].supplier ? ' · ' + a[0].supplier : ''), a[1] && a[1] !== r ? 'reference changed from ' + a[1] : '']; } },
+    advanceStage: { f: function (a, r) { return ['Moved shipment to next stage', GNAME(), a[0], 'now: ' + r]; } },
+    deleteShipment: { f: function (a) { return ['Deleted shipment', GNAME(), a[0]]; } },
     saveTabRow: { f: function (a) { var t = TABNAME[a[0]] || ['', a[0]], x = a[1] || {}; return [(x.id ? 'Saved ' : 'Added ') + t[1], t[0], [x.invoice || x.inv, x.ref || x.container, x.status].filter(Boolean).join(' · ')]; } },
     deleteTabRow: { pre: function (k, id) { var t = TAB[k]; return t ? S.db.get(t.col, id) : null; }, f: function (a, r, pre) { var t = TABNAME[a[0]] || ['', a[0]], x = pre || {}; return ['Deleted ' + t[1], t[0], [x.invoice || x.inv, x.ref || x.container].filter(Boolean).join(' · ') || a[1]]; } },
     createUser: { f: function (a) { return ['Created user', 'Users', a[0].name + ' (' + cleanId(a[0].userId) + ')', rightsTxt(a[0].rights)]; } },
@@ -458,9 +470,9 @@
     saveSettings: { f: function (a) { return ['Changed settings', 'Settings', Object.keys(a[0] || {}).join(', ')]; } },
     importData: { f: function (a) { return ['Imported data', 'Settings', a[1] ? 'replaced existing data' : 'added to existing data']; } },
     exportBackup: { f: function () { return ['Downloaded backup', 'Settings', '']; } },
-    savePO: { f: function (a) { return [a[0].id ? 'Edited purchase order' : 'Added purchase order', a[0].sc === 'eg' ? 'Egypt' : 'Global import', a[0].poNo]; } },
-    deletePO: { pre: function (id) { return S.db.get('po', id); }, f: function (a, r, pre) { var p = pre || {}; return ['Deleted purchase order', p.sc === 'eg' ? 'Egypt' : 'Global import', p.poNo || a[0]]; } },
-    linkPO: { pre: function (id) { return S.db.get('po', id); }, f: function (a, r, pre) { var p = pre || {}; return ['Made shipment from purchase order', p.sc === 'eg' ? 'Egypt' : 'Global import', (p.poNo || '') + ' → ' + (a[1] && a[1].label || '')]; } },
+    savePO: { f: function (a) { return [a[0].id ? 'Edited purchase order' : 'Added purchase order', a[0].sc === 'eg' ? 'Egypt' : GNAME(), a[0].poNo]; } },
+    deletePO: { pre: function (id) { return S.db.get('po', id); }, f: function (a, r, pre) { var p = pre || {}; return ['Deleted purchase order', p.sc === 'eg' ? 'Egypt' : GNAME(), p.poNo || a[0]]; } },
+    linkPO: { pre: function (id) { return S.db.get('po', id); }, f: function (a, r, pre) { var p = pre || {}; return ['Made shipment from purchase order', p.sc === 'eg' ? 'Egypt' : GNAME(), (p.poNo || '') + ' → ' + (a[1] && a[1].label || '')]; } },
     moveEgNoInvoiceToPO: { f: function (a, r) { return ['Moved entries without invoice to purchase orders', 'Egypt', (a[0] || 'all months') + ' · ' + r + ' entries']; } }
   };
   API.getActivity = function (o) { need('users'); o = o || {}; var days = Math.max(1, Math.min(Number(o.days) || 7, 400));
@@ -494,6 +506,7 @@
       var ops = []; old.forEach(function (l, i) { l.forEach(function (d) { ops.push({ op: 'del', col: cols[i], id: d._id }); }); });
       (x.eg || []).forEach(function (d) { ops.push({ op: 'set', col: 'eg', id: d._id || genId('E'), data: strip(d) }); });
       (x.rx || []).forEach(function (d) { ops.push({ op: 'set', col: 'rx', id: d._id || genId('S'), data: strip(d) }); });
+      ['rr', 'rm'].forEach(function (c) { (x[c] || []).forEach(function (d) { ops.push({ op: 'set', col: c, id: d._id || genId('S'), data: strip(d) }); }); });
       (x.insp || []).forEach(function (d) { ops.push({ op: 'set', col: 'insp', id: d._id || d.id, data: strip(d) }); });
       (x.matex || []).forEach(function (d) { ops.push({ op: 'set', col: 'matex', id: d._id || d.id, data: strip(d) }); });
       (x.po || []).forEach(function (d) { ops.push({ op: 'set', col: 'po', id: d._id || genId('P'), data: strip(d) }); });
@@ -501,8 +514,8 @@
       if (x.settings && Object.keys(x.settings).length) ops.push({ op: 'merge', col: 'settings', id: 'main', data: strip(x.settings) });
       return S.db.batch(ops).then(function () { return { eg: (x.eg || []).length, rx: (x.rx || []).length, insp: (x.insp || []).length, matex: (x.matex || []).length, po: (x.po || []).length, removed: replace ? old.reduce(function (a, l) { return a + l.length; }, 0) : 0 }; }); }); };
   function strip(d) { var o = Object.assign({}, d); delete o._id; return o; }
-  API.exportBackup = function () { need('settings'); return Promise.all([S.db.get('settings', 'main'), S.db.all('eg'), S.db.all('rx'), S.db.all('insp'), S.db.all('matex'), S.db.all('po', 'sc', 'eg').catch(function () { return []; }), S.db.all('po', 'sc', 'rx').catch(function () { return []; }), S.db.all('products').catch(function () { return []; })]).then(function (x) {
-    return { format: 'bst-app-backup', version: 1, exportedAt: new Date().toISOString(), settings: x[0] ? strip(x[0]) : {}, eg: x[1], rx: x[2], insp: x[3], matex: x[4], po: x[5].concat(x[6]), products: x[7] }; }); };
+  API.exportBackup = function () { need('settings'); return Promise.all([S.db.get('settings', 'main'), S.db.all('eg'), S.db.all('rx'), S.db.all('insp'), S.db.all('matex'), S.db.all('po', 'sc', 'eg').catch(function () { return []; }), S.db.all('po', 'sc', 'rx').catch(function () { return []; }), S.db.all('products').catch(function () { return []; }), S.db.all('rr').catch(function () { return []; }), S.db.all('rm').catch(function () { return []; }), S.db.all('po', 'sc', 'rr').catch(function () { return []; }), S.db.all('po', 'sc', 'rm').catch(function () { return []; })]).then(function (x) {
+    return { format: 'bst-app-backup', version: 1, exportedAt: new Date().toISOString(), settings: x[0] ? strip(x[0]) : {}, eg: x[1], rx: x[2], rr: x[8], rm: x[9], insp: x[3], matex: x[4], po: x[5].concat(x[6], x[10], x[11]), products: x[7] }; }); };
 
   // ------------------------------------------------------------------ public object for the login / admin screens
   window.BST = {
@@ -510,7 +523,7 @@
     // used by the driver page (no login): read the link summary, send one update
     driver: { get: function (tok) { return ready.then(function () { return S.db.get('drvlinks', String(tok || '').replace(/[^A-Za-z0-9]/g, '')); }); },
       send: function (o) { return ready.then(function () { return S.db.set('driverUpdates', genId('D'), o); }); } },
-    me: function () { return ME; }, can: can, settings: function () { return SET; },
+    me: function () { return ME; }, can: can, canRaw: canRaw, canIn: canIn, branches: GBR, branch: GC, settings: function () { return SET; },
     start: function () { return ready.then(function () { return S.auth.current(); }).then(function (u) { return u ? loadMe(u.uid).then(function (m) {
         // already signed in on this device: note the app was opened (at most once every 4 hours per device)
         var k = 'bst_open_' + m.uid, last = 0; try { last = Number(localStorage.getItem(k)) || 0; } catch (e) {}
