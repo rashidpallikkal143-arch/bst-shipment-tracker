@@ -236,6 +236,11 @@
     var docs = x[1], months = (SET.egMonths || []).slice();
     docs.forEach(function (d) { if (d.month && months.indexOf(d.month) < 0) months.push(d.month); });
     months = months.filter(function (m) { return /^[A-Z]{3} \d{4}$/.test(m); }).sort(function (a, b) { return monKey(a) - monKey(b); });
+    // every month from the first one up to this month is listed, so a new month appears by itself when the month changes
+    var MN = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'], td = today(), cy = +td.slice(0, 4), cm = +td.slice(5, 7) - 1;
+    if (cy) { var curL = MN[cm] + ' ' + cy; if (months.indexOf(curL) < 0) months.push(curL); months.sort(function (a, b) { return monKey(a) - monKey(b); });
+      var f = months[0].split(' '), y = +f[1], m = MN.indexOf(f[0]); while (m >= 0 && (y < cy || (y === cy && m < cm))) { var l = MN[m] + ' ' + y; if (months.indexOf(l) < 0) months.push(l); m++; if (m > 11) { m = 0; y++; } }
+      months.sort(function (a, b) { return monKey(a) - monKey(b); }); }
     var rows = docs.map(function (d) { var o = {}; EG_KEYS.forEach(function (k) { o[k] = EG_NUM[k] ? (d[k] === '' || d[k] === undefined || isNaN(Number(d[k])) ? '' : Number(d[k])) : s_(d[k]); });
       o.month = d.month; o.etaManual = s_(d.etaManual); o = egCompute(o); o.row = d._id; o.created = s_(d.created); return o; })
       .filter(function (o) { return o.items || o.container || o.supplier || o.sched; })
