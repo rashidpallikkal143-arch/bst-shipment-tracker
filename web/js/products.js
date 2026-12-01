@@ -51,6 +51,7 @@
       f('name', 'Product name *', ' placeholder="e.g. Green Peas"') + f('pack', 'Pack size', ' placeholder="e.g. 10 x 400 g"') + f('brand', 'Brand') + f('origin', 'Origin', ' placeholder="e.g. Egypt"') + f('supplier', 'Supplier', ' list="bc-sup"') +
       '<label>Unit<select data-p="unit">' + ['CTN', 'BAG', 'KG', 'MT', 'PCS', 'BOX', 'CASE', 'PALLET'].concat(p.unit && ['CTN', 'BAG', 'KG', 'MT', 'PCS', 'BOX', 'CASE', 'PALLET'].indexOf(p.unit) < 0 ? [p.unit] : []).map(function (u) { return '<option' + (u === (p.unit || 'CTN') ? ' selected' : '') + '>' + u + '</option>'; }).join('') + '</select></label>' +
       f('ctnPal', 'CTN per pallet', ' inputmode="numeric"') + f('hs', 'HS code') +
+      (acAny() ? f('sell', 'Selling price per unit (AED)', ' inputmode="decimal" placeholder="for the Accounts P&L"') + f('sellSar', 'Selling price per unit (SAR)', ' inputmode="decimal" placeholder="Riyadh / Makkah"') : '') +
       '<label>Used in<select data-p="sec">' + Object.keys(SECS).map(function (k) { return '<option value="' + k + '"' + (k === (p.sec || 'both') ? ' selected' : '') + '>' + SECS[k] + '</option>'; }).join('') + '</select></label>' +
       '<label class="bcm-w">Remarks<input data-p="remarks" value="' + esc(p.remarks || '') + '"></label></div>' +
       '<datalist id="bc-sup">' + Object.keys(P.list.reduce(function (a, x) { if (x.supplier) a[x.supplier] = 1; return a; }, {})).sort().map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>' +
@@ -93,8 +94,9 @@
     o.querySelector('#pr-list').onclick = function (e) { var b = e.target.closest('[data-pe],[data-pd]'); if (!b) return; var p = P.list[Number(b.dataset.pe != null ? b.dataset.pe : b.dataset.pd)];
       if (b.dataset.pe != null) return form(p); if (confirm('Delete ' + p.name + ' (' + p.barcode + ') from the product list? Entries that already use it keep their product details.')) call('deleteProduct', p.barcode).then(function () { return load(true); }).then(draw, msgErr); };
     load(true).then(draw, function (e) { $('pr-list').innerHTML = '<div class="tk-none">' + esc(e.message || e) + '</div>'; }); }
+  var acAny = function () { var B = window.BST; return !!(B && B.canRaw && ['acEgView', 'acRxView', 'acRrView', 'acRmView', 'acEgEdit', 'acRxEdit', 'acRrEdit', 'acRmEdit'].some(B.canRaw)); };
   var COLS = [['Barcode', 'barcode', 16, '6221234567890'], ['Product name', 'name', 30, 'Green Peas'], ['Pack size', 'pack', 14, '10 x 400 g'], ['Brand', 'brand', 14, 'Wega'], ['Origin', 'origin', 12, 'Egypt'], ['Supplier', 'supplier', 24, 'Wega Foods'],
-    ['Unit', 'unit', 8, 'CTN'], ['CTN per pallet', 'ctnPal', 12, '80'], ['HS code', 'hs', 12, '0710.21'], ['Used in', 'sec', 14, 'Egypt & Global'], ['Remarks', 'remarks', 24, '']];
+    ['Unit', 'unit', 8, 'CTN'], ['CTN per pallet', 'ctnPal', 12, '80'], ['HS code', 'hs', 12, '0710.21'], ['Used in', 'sec', 14, 'Egypt & Global'], ['Remarks', 'remarks', 24, ''], ['Selling price AED', 'sell', 14, '45.50'], ['Selling price SAR', 'sellSar', 14, '46.50']];
   function row(p) { var o = {}; COLS.forEach(function (c) { o[c[0]] = c[1] === 'sec' ? SECS[p.sec || 'both'] : p[c[1]] || ''; }); return o; }
   function xl() { if (window.XLSX) return Promise.resolve(window.XLSX); return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = function () { ok(window.XLSX); }; s.onerror = function () { no(new Error('The Excel tool could not be loaded.')); }; document.head.appendChild(s); }); }
   function msg(t) { var e = $('pr-msg'); if (e) e.innerHTML = t ? '<div class="pr-m">' + esc(t) + '</div>' : ''; }

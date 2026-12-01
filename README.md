@@ -179,3 +179,14 @@ Fields added: egc, dEgcArr, dEgc, bat, dBatArr, dBat, etaManual, ftEgc/feEgc, ft
 - **Settings → 🔒 Month closing** (admin): pick a section (UAE Egypt, UAE Global, KSA Riyadh, KSA Makkah) and click a month to close or reopen it, or use *Close whole year* / *Reopen year*.
 - A closed month stays in every month list, dashboard and report (marked 🔒). No new entries can be added to it, and its **finished** shipments (Global: delivered / purchase stage; Egypt: delivered or purchase booked) are view only. Shipments **not delivered yet** (carried over into the next month) stay editable until they are delivered; a shipment delivered in a month that is still open also stays editable until that month is closed.
 - Stored in `settings/main.closed` as `{ eg: ['2026-11'], rx: [...], rr: [...], rm: [...] }`. Egypt uses the entry's month tab; Global uses the PI date month (else the month field, else ETA/ETD). Every change is in the activity log.
+
+## Accounts: landed cost vs selling price (P&L per container)
+
+- **💰 Accounts · P&L** button in each section's toolbar (Egypt, UAE Global, KSA Riyadh, KSA Makkah). Only users with an Accounts right see it.
+- Rights (Users & rights): *Accounts · Egypt / UAE Global / KSA Riyadh / KSA Makkah*: **view costs & profit** and **enter costs & prices**. Selling prices on products are also only visible to users with an Accounts right.
+- **Containers** tab: every container of the section comes from the tracker automatically (Egypt: each truck / container; Global: each container of a shipment, or the whole shipment if no containers are listed). Click one to open its cost sheet:
+  - **Landed cost**: cost lines (supplier invoice, freight, insurance, customs duty, clearing, port/DO, transport, inspection, storage, bank charges, other), each in its own currency with a rate to the base currency (AED; SAR for Riyadh/Makkah). USD rates are pegged; other rates are remembered. Egypt suggests the tracker's invoice and freight amounts and the container's Matex payments with one click.
+  - **Selling price**: product selling price × quantity (prices from *Products & barcodes*, new fields *Selling price AED / SAR*; a price can be changed for one container), or a typed total sales value. In Global, a shipment's quantities are shared equally over its containers.
+  - Shows landed cost, cost per unit, sales, gross profit, GP % of sales and markup, with Profit / Loss.
+- **P&L report** tab: totals, per-container landed cost vs selling price variance, by supplier, by month and landed cost make-up; month / result / search filters; print or PDF and Excel (CSV).
+- Stored in Firestore `acct` (one doc per container, `sc` = eg / rx / rr / rm); included in the backup.
