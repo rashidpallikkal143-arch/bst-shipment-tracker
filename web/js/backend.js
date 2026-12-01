@@ -93,6 +93,12 @@
   var rxMk = function (d) { var m = String(d.month || '').trim(), k = /^\d{4}-\d{2}/.test(m) ? m.slice(0, 7) : egMk(m); return String(d.piDate || '').slice(0, 7) || k || String(d.ata || d.eta || d.atd || d.etd || '').slice(0, 7); };
   var monLab = function (k) { return k ? MON[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4) : ''; };
   var isClosed = function (sc, k) { return !!k && ((SET.closed || {})[sc] || []).indexOf(k) >= 0; };
+  // a shipment of a closed month is locked only when it is finished (delivered / closed) and the month it finished in is closed too;
+  // shipments carried over (not delivered by month end) stay editable until they are delivered
+  var egDoneB = function (d) { var p = egCompute(d).position; return /^(Delivered|Closed)/.test(p) ? String(d.delivered || d.dPurchase || '').slice(0, 7) || '-' : ''; };
+  var rxDoneB = function (d) { return DONE.indexOf(d.stage) >= 0 ? String(d.whDate || '').slice(0, 7) || '-' : ''; };
+  var recLocked = function (sc, k, done) { return isClosed(sc, k) && !!done && (done === '-' || isClosed(sc, done)); };
+  var notLocked = function (sc, k, done) { if (recLocked(sc, k, done)) throw err(monLab(k) + ' is closed and this shipment is finished, so it is view only. Ask the admin to reopen the month.'); };
   var notClosed = function (sc, k) { if (isClosed(sc, k)) throw err(monLab(k) + ' is closed, so its entries are view only. Ask the admin to reopen the month.'); };
   var monKey = function (m) { var p = String(m || '').toUpperCase().split(' '); return parseInt(p[1], 10) * 12 + MON.indexOf(p[0]); };
   var addDays = function (d, n) { if (!d) return ''; var x = new Date(d + 'T00:00:00Z'); if (isNaN(x)) return ''; x.setUTCDate(x.getUTCDate() + Number(n || 0)); return x.toISOString().slice(0, 10); };
@@ -260,7 +266,7 @@
     if (!o.row && v.purchase === 'Booked' && !String(v.inv || '').trim()) throw err('Invoice number is required to book the purchase');
     if (!o.row && !v.items && !v.container && !v.supplier) throw err('Enter at least the items, container number or supplier');
     return Promise.all([loadSettings(), S.db.all('eg')]).then(function (x0) { var docs = x0[1];
-      if (o.row) { var c0 = docs.filter(function (d) { return d._id === o.row; })[0]; if (c0) notClosed('eg', egMk(c0.month)); } else notClosed('eg', egMk(o.month));
+      if (o.row) { var c0 = docs.filter(function (d) { return d._id === o.row; })[0]; if (c0) notLocked('eg', egMk(c0.month), egDoneB(c0)); } else notClosed('eg', egMk(o.month));
       var data = {}; v.updated = today();
       EG_KEYS.forEach(function (k) { if (v[k] === undefined || v[k] === null) return; data[k] = EG_NUM[k] && v[k] !== '' ? Number(v[k]) : s_(v[k]); });
       if (o.row) { var cur = docs.filter(function (d) { return d._id === o.row; })[0]; if (!cur) throw err('This entry was deleted meanwhile. Click Refresh.');
@@ -272,7 +278,7 @@
       return S.db.set('eg', id, data).then(function () {
         if ((SET.egMonths || []).indexOf(o.month) < 0) return S.db.merge('settings', 'main', { egMonths: (SET.egMonths || []).concat([o.month]) }).catch(function () {}); })
         .then(function () { return { row: id, month: o.month }; }); }); };
-  API.deleteEgyptEntry = function (o) { need('egDel'); return Promise.all([loadSettings(), S.db.get('eg', o.row)]).then(function (x) { if (x[1]) notClosed('eg', egMk(x[1].month)); return S.db.del('eg', o.row); }).then(function () { return true; }); };
+  API.deleteEgyptEntry = function (o) { need('egDel'); return Promise.all([loadSettings(), S.db.get('eg', o.row)]).then(function (x) { if (x[1]) notLocked('eg', egMk(x[1].month), egDoneB(x[1])); return S.db.del('eg', o.row); }).then(function () { return true; }); };
 
   // ------------------------------------------------------------------ Global import
   API.getData = function () { need('gView'); return Promise.all([loadSettings(), S.db.all(GC())]).then(function (x) {
@@ -287,7 +293,7 @@
     if (!String(s.invoice || '').trim() && !s.po && !s.pi && !s.refId) { var t = new Date(); s.refId = 'BST-' + t.toISOString().slice(2, 10).replace(/-/g, '') + '-' + t.toTimeString().slice(0, 8).replace(/:/g, ''); }
     var newKey = rxKey(s);
     return Promise.all([loadSettings(), S.db.all(GC())]).then(function (x0) { var docs = x0[1];
-      var key = oldKey || newKey, cur = findRx(docs, key); if (cur) notClosed(GC(), rxMk(cur)); notClosed(GC(), rxMk(s));
+      var key = oldKey || newKey, cur = findRx(docs, key); if (cur) { notLocked(GC(), rxMk(cur), rxDoneB(cur)); if (rxMk(s) !== rxMk(cur)) notClosed(GC(), rxMk(s)); } else notClosed(GC(), rxMk(s));
       if (key !== newKey) { var dup = findRx(docs, newKey); if (dup && (!cur || dup._id !== cur._id)) throw err('A shipment with this reference already exists'); }
       if (!cur && !oldKey) { var d2 = findRx(docs, newKey); if (d2) throw err('A shipment with this reference already exists'); }
       var data = {}; RX_KEYS.forEach(function (k) { data[k] = s_(s[k]); });
@@ -297,11 +303,11 @@
       var id = cur ? cur._id : genId('S'); if (!cur) { data.created = new Date().toISOString(); data.createdBy = ME.userId || ''; } else { data.created = cur.created || ''; data.createdBy = cur.createdBy || cur.by || ''; }
       return S.db.set(GC(), id, data).then(function () { return newKey; }); }); };
   API.advanceStage = function (key) { need('gEdit'); return Promise.all([loadSettings(), S.db.all(GC())]).then(function (x) {
-    var cur = findRx(x[1], key); if (!cur) throw err('Shipment not found'); notClosed(GC(), rxMk(cur));
+    var cur = findRx(x[1], key); if (!cur) throw err('Shipment not found'); notLocked(GC(), rxMk(cur), rxDoneB(cur));
     var st = SET.rx.stages, next = st[Math.min(Math.max(st.indexOf(cur.stage), -1) + 1, st.length - 1)], up = { stage: next, updated: today() };
     if (next === 'Delivered to warehouse' && !cur.whDate) up.whDate = today();
     return S.db.merge(GC(), cur._id, up).then(function () { return next; }); }); };
-  API.deleteShipment = function (key) { need('gDel'); return Promise.all([loadSettings(), S.db.all(GC())]).then(function (x) { var cur = findRx(x[1], key); if (cur) notClosed(GC(), rxMk(cur)); return cur ? S.db.del(GC(), cur._id) : null; }).then(function () { return true; }); };
+  API.deleteShipment = function (key) { need('gDel'); return Promise.all([loadSettings(), S.db.all(GC())]).then(function (x) { var cur = findRx(x[1], key); if (cur) notLocked(GC(), rxMk(cur), rxDoneB(cur)); return cur ? S.db.del(GC(), cur._id) : null; }).then(function () { return true; }); };
 
   // ------------------------------------------------------------------ Inspections + Matex payments
   var TAB = { egInsp: { col: 'insp', sc: 'eg', view: 'egView', edit: 'inspEdit', keys: INSP_KEYS }, rxInsp: { col: 'insp', sc: 'rx', view: 'gView', edit: 'inspEdit', keys: INSP_KEYS },

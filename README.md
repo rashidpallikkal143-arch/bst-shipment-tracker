@@ -177,5 +177,5 @@ Fields added: egc, dEgcArr, dEgc, bat, dBatArr, dBat, etaManual, ftEgc/feEgc, ft
 ## Month closing (view-only months)
 
 - **Settings → 🔒 Month closing** (admin): pick a section (UAE Egypt, UAE Global, KSA Riyadh, KSA Makkah) and click a month to close or reopen it, or use *Close whole year* / *Reopen year*.
-- A closed month stays in every month list, dashboard and report (marked 🔒), but its entries are view only: add, edit, next step, move into the month and delete are all refused with a clear message. New Egypt entries cannot pick a closed month.
+- A closed month stays in every month list, dashboard and report (marked 🔒). No new entries can be added to it, and its **finished** shipments (Global: delivered / purchase stage; Egypt: delivered or purchase booked) are view only. Shipments **not delivered yet** (carried over into the next month) stay editable until they are delivered; a shipment delivered in a month that is still open also stays editable until that month is closed.
 - Stored in `settings/main.closed` as `{ eg: ['2026-11'], rx: [...], rr: [...], rm: [...] }`. Egypt uses the entry's month tab; Global uses the PI date month (else the month field, else ETA/ETD). Every change is in the activity log.
