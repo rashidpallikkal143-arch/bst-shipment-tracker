@@ -85,6 +85,11 @@ service cloud.firestore {
     }
     // Accounts: landed cost and selling price per container; own rights per section
     function acR(sc, k) { return (sc == 'eg' && can('acEg' + k)) || (sc == 'rx' && can('acRx' + k)) || (sc == 'rr' && can('acRr' + k)) || (sc == 'rm' && can('acRm' + k)); }
+    // Al Saih (Egypt company) P&L per loaded container
+    match /aspl/{id} {
+      allow read: if can('asView') || isUser('backup-bot');
+      allow create, update, delete: if can('asEdit');
+    }
     match /acct/{id} {
       allow read: if acR(resource.data.sc, 'View') || isUser('backup-bot');
       allow create, update: if acR(request.resource.data.sc, 'Edit') && request.resource.data.sc in ['eg', 'rx', 'rr', 'rm'];

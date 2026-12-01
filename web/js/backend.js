@@ -21,6 +21,7 @@
     ['acRxView', 'Accounts · UAE Global: view costs & profit'], ['acRxEdit', 'Accounts · UAE Global: enter costs & prices'],
     ['acRrView', 'Accounts · KSA Riyadh: view costs & profit'], ['acRrEdit', 'Accounts · KSA Riyadh: enter costs & prices'],
     ['acRmView', 'Accounts · KSA Makkah: view costs & profit'], ['acRmEdit', 'Accounts · KSA Makkah: enter costs & prices'],
+    ['asView', 'Al Saih (Egypt company) P&L: view'], ['asEdit', 'Al Saih (Egypt company) P&L: enter costs & invoice'],
     ['inspEdit', 'Inspections: add & edit'], ['mxView', 'Matex payments: view'], ['mxEdit', 'Matex payments: add & edit'],
     ['settings', 'Settings, import & backup']
   ];
@@ -390,6 +391,21 @@
     var d = { sc: sc, unit: s_(o.unit), ref: s_(o.ref).slice(0, 120), month: s_(o.month), base: sc === 'rr' || sc === 'rm' ? 'SAR' : 'AED', costs: costs, sales: sales, notes: s_(o.notes).slice(0, 1000), updated: new Date().toISOString(), by: ME.userId || '' };
     var id = acId(sc, d.unit); return S.db.set('acct', id, d).then(function () { return id; }); };
   API.deleteAcct = function (sc, id) { acNeed(sc, 'Edit'); return S.db.del('acct', id).then(function () { return true; }); };
+  // ------------------------------------------------------------------ Al Saih (Egypt company) P&L per loaded container (collection aspl, EGP)
+  var asNeed = function (k) { if (!canRaw('as' + k)) throw err('You do not have the Al Saih P&L right.'); };
+  API.getAspl = function () { asNeed('View'); return S.db.all('aspl').then(function (l) { return l.map(function (d) { var o = Object.assign({}, d); o.id = d._id; delete o._id; return o; }); }); };
+  API.saveAspl = function (o) { asNeed('Edit'); if (!o.row) throw err('No container');
+    var cur = function (c) { return s_(c || 'EGP').toUpperCase().slice(0, 3); }, rates = {};
+    Object.keys(o.rates || {}).forEach(function (k) { var v = num(o.rates[k]); if (v && /^[A-Z]{3}$/.test(k) && k !== 'EGP') rates[k] = v; });
+    var d = { row: s_(o.row), ref: s_(o.ref).slice(0, 120), month: s_(o.month), inv: s_(o.inv).slice(0, 80), rates: rates,
+      buy: (o.buy || []).map(function (b) { return { name: s_(b.name).slice(0, 120), qty: num(b.qty), supplier: s_(b.supplier).slice(0, 120), cur: cur(b.cur), price: num(b.price), inv: s_(b.inv).slice(0, 60) }; }),
+      exp: (o.exp || []).map(function (c) { return { head: s_(c.head).slice(0, 80), note: s_(c.note).slice(0, 200), cur: cur(c.cur), amt: num(c.amt) }; }).filter(function (c) { return c.amt; }),
+      sale: { mode: o.sale && o.sale.mode === 'total' ? 'total' : 'items', cur: cur(o.sale && o.sale.cur || 'USD'), total: num(o.sale && o.sale.total), lines: ((o.sale && o.sale.lines) || []).map(function (l) { return { name: s_(l.name).slice(0, 120), price: num(l.price) }; }) },
+      notes: s_(o.notes).slice(0, 1000), updated: new Date().toISOString(), by: ME.userId || '' };
+    var miss = Object.keys(d.rates); [].concat(d.buy.map(function (b) { return b.price ? b.cur : ''; }), d.exp.map(function (c) { return c.cur; }), d.sale.total || d.sale.lines.some(function (l) { return l.price; }) ? [d.sale.cur] : []).forEach(function (c) { if (c && c !== 'EGP' && !d.rates[c] && miss.indexOf('!' + c) < 0) miss.push('!' + c); });
+    var need = miss.filter(function (x) { return x[0] === '!'; }).map(function (x) { return x.slice(1); }); if (need.length) throw err('Enter the EGP rate for ' + need.join(', ') + '.');
+    var id = 'as_' + d.row.replace(/[^A-Za-z0-9_-]/g, '_'); return S.db.set('aspl', id, d).then(function () { return id; }); };
+  API.deleteAspl = function (id) { asNeed('Edit'); return S.db.del('aspl', id).then(function () { return true; }); };
   API.deletePO = function (id) { return S.db.get('po', id).then(function (d) { if (!d) return true; poRight(d.sc, 'del'); return S.db.del('po', id).then(function () { return true; }); }); };
   // a shipment / container entry was made from this PO
   API.linkPO = function (id, link) { return S.db.get('po', id).then(function (d) { if (!d) throw err('This purchase order no longer exists.'); poRight(d.sc, 'edit');
@@ -512,6 +528,8 @@
     importData: { f: function (a) { return ['Imported data', 'Settings', a[1] ? 'replaced existing data' : 'added to existing data']; } },
     exportBackup: { f: function () { return ['Downloaded backup', 'Settings', '']; } },
     savePO: { f: function (a) { return [a[0].id ? 'Edited purchase order' : 'Added purchase order', a[0].sc === 'eg' ? 'Egypt' : GNAME(), a[0].poNo]; } },
+    saveAspl: { f: function (a) { return ['Saved costing', 'Al Saih P&L', a[0].ref || a[0].row]; } },
+    deleteAspl: { f: function (a) { return ['Removed costing', 'Al Saih P&L', a[0]]; } },
     saveAcct: { f: function (a) { var n = { eg: 'Egypt', rx: 'UAE Global', rr: 'KSA Riyadh', rm: 'KSA Makkah' }; return ['Saved costing', 'Accounts · ' + (n[a[0].sc] || ''), a[0].ref || a[0].unit]; } },
     deleteAcct: { f: function (a) { return ['Removed costing', 'Accounts', a[1]]; } },
     deletePO: { pre: function (id) { return S.db.get('po', id); }, f: function (a, r, pre) { var p = pre || {}; return ['Deleted purchase order', p.sc === 'eg' ? 'Egypt' : GNAME(), p.poNo || a[0]]; } },
@@ -553,6 +571,7 @@
       var ops = []; old.forEach(function (l, i) { l.forEach(function (d) { ops.push({ op: 'del', col: cols[i], id: d._id }); }); });
       (x.eg || []).forEach(function (d) { ops.push({ op: 'set', col: 'eg', id: d._id || genId('E'), data: strip(d) }); });
       (x.rx || []).forEach(function (d) { ops.push({ op: 'set', col: 'rx', id: d._id || genId('S'), data: strip(d) }); });
+      (x.aspl || []).forEach(function (d) { ops.push({ op: 'set', col: 'aspl', id: d._id || genId('A'), data: strip(d) }); });
       (x.acct || []).forEach(function (d) { ops.push({ op: 'set', col: 'acct', id: d._id || genId('A'), data: strip(d) }); });
       ['rr', 'rm'].forEach(function (c) { (x[c] || []).forEach(function (d) { ops.push({ op: 'set', col: c, id: d._id || genId('S'), data: strip(d) }); }); });
       (x.insp || []).forEach(function (d) { ops.push({ op: 'set', col: 'insp', id: d._id || d.id, data: strip(d) }); });
@@ -562,8 +581,8 @@
       if (x.settings && Object.keys(x.settings).length) ops.push({ op: 'merge', col: 'settings', id: 'main', data: strip(x.settings) });
       return S.db.batch(ops).then(function () { return { eg: (x.eg || []).length, rx: (x.rx || []).length, insp: (x.insp || []).length, matex: (x.matex || []).length, po: (x.po || []).length, removed: replace ? old.reduce(function (a, l) { return a + l.length; }, 0) : 0 }; }); }); };
   function strip(d) { var o = Object.assign({}, d); delete o._id; return o; }
-  API.exportBackup = function () { need('settings'); return Promise.all([S.db.get('settings', 'main'), S.db.all('eg'), S.db.all('rx'), S.db.all('insp'), S.db.all('matex'), S.db.all('po', 'sc', 'eg').catch(function () { return []; }), S.db.all('po', 'sc', 'rx').catch(function () { return []; }), S.db.all('products').catch(function () { return []; }), S.db.all('rr').catch(function () { return []; }), S.db.all('rm').catch(function () { return []; }), S.db.all('po', 'sc', 'rr').catch(function () { return []; }), S.db.all('po', 'sc', 'rm').catch(function () { return []; }), S.db.all('acct').catch(function () { return []; })]).then(function (x) {
-    return { format: 'bst-app-backup', version: 1, exportedAt: new Date().toISOString(), settings: x[0] ? strip(x[0]) : {}, eg: x[1], rx: x[2], rr: x[8], rm: x[9], insp: x[3], matex: x[4], po: x[5].concat(x[6], x[10], x[11]), acct: x[12], products: x[7] }; }); };
+  API.exportBackup = function () { need('settings'); return Promise.all([S.db.get('settings', 'main'), S.db.all('eg'), S.db.all('rx'), S.db.all('insp'), S.db.all('matex'), S.db.all('po', 'sc', 'eg').catch(function () { return []; }), S.db.all('po', 'sc', 'rx').catch(function () { return []; }), S.db.all('products').catch(function () { return []; }), S.db.all('rr').catch(function () { return []; }), S.db.all('rm').catch(function () { return []; }), S.db.all('po', 'sc', 'rr').catch(function () { return []; }), S.db.all('po', 'sc', 'rm').catch(function () { return []; }), S.db.all('acct').catch(function () { return []; }), S.db.all('aspl').catch(function () { return []; })]).then(function (x) {
+    return { format: 'bst-app-backup', version: 1, exportedAt: new Date().toISOString(), settings: x[0] ? strip(x[0]) : {}, eg: x[1], rx: x[2], rr: x[8], rm: x[9], insp: x[3], matex: x[4], po: x[5].concat(x[6], x[10], x[11]), acct: x[12], aspl: x[13], products: x[7] }; }); };
 
   // ------------------------------------------------------------------ public object for the login / admin screens
   window.BST = {

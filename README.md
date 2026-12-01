@@ -190,3 +190,15 @@ Fields added: egc, dEgcArr, dEgc, bat, dBatArr, dBat, etaManual, ftEgc/feEgc, ft
   - Shows landed cost, cost per unit, sales, gross profit, GP % of sales and markup, with Profit / Loss.
 - **P&L report** tab: totals, per-container landed cost vs selling price variance, by supplier, by month and landed cost make-up; month / result / search filters; print or PDF and Excel (CSV).
 - Stored in Firestore `acct` (one doc per container, `sc` = eg / rx / rr / rm); included in the backup.
+
+## Al Saih P&L (Egypt company, EGP)
+
+- **🇪🇬 Al Saih P&L** button in the Egypt toolbar, for users with the rights *Al Saih (Egypt company) P&L: view* / *enter costs & invoice* (separate from the BST Accounts rights).
+- **Loaded containers** tab: every Egypt truck / container that is dispatched (search also finds the others). Click one to enter:
+  1. **Purchase cost, product wise**: per product line of the truck (from the tracker items), the supplier, the supplier invoice no., currency and price per carton. "Use last price" fills the last price paid for that product (same supplier first).
+  2. **Other expenses in Egypt**: packing, cold storage, loading, transport to port, export customs, certificates, port, ferry / freight, bank charges, commission, other; any currency.
+  3. **Al Saih invoice to BST**: price per carton per product (usually USD), or an invoice total (the tracker's invoice amount can be used).
+  - Exchange rates (EGP for 1 USD etc.) are set per container and remembered on the device. Everything is in EGP.
+  - Shows purchase cost, expenses, total cost, cost per carton, invoice value, profit, **margin %** (of the invoice) and **markup %** (on cost), and a product-wise per-carton result (expenses shared by cartons).
+- **P&L report** tab: totals, per container, by product, by supplier, by month and the expenses make-up; filters, print / PDF and Excel (CSV, one line per product).
+- Stored in Firestore `aspl` (one doc per Egypt truck); included in the backup.
