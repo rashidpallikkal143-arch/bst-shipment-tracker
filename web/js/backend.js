@@ -88,6 +88,12 @@
   var today = function () { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()); };
   var s_ = function (v) { return v === null || v === undefined ? '' : String(v); };
   var MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  // month closing: a closed month is view only. Keys are 'YYYY-MM'. Egypt months are labels ('NOV 2026'); a Global shipment's month comes from its PI date.
+  var egMk = function (lab) { var p = String(lab || '').toUpperCase().split(' '), i = MON.indexOf(p[0]); return i >= 0 && /^\d{4}$/.test(p[1]) ? p[1] + '-' + ('0' + (i + 1)).slice(-2) : ''; };
+  var rxMk = function (d) { var m = String(d.month || '').trim(), k = /^\d{4}-\d{2}/.test(m) ? m.slice(0, 7) : egMk(m); return String(d.piDate || '').slice(0, 7) || k || String(d.ata || d.eta || d.atd || d.etd || '').slice(0, 7); };
+  var monLab = function (k) { return k ? MON[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4) : ''; };
+  var isClosed = function (sc, k) { return !!k && ((SET.closed || {})[sc] || []).indexOf(k) >= 0; };
+  var notClosed = function (sc, k) { if (isClosed(sc, k)) throw err(monLab(k) + ' is closed, so its entries are view only. Ask the admin to reopen the month.'); };
   var monKey = function (m) { var p = String(m || '').toUpperCase().split(' '); return parseInt(p[1], 10) * 12 + MON.indexOf(p[0]); };
   var addDays = function (d, n) { if (!d) return ''; var x = new Date(d + 'T00:00:00Z'); if (isNaN(x)) return ''; x.setUTCDate(x.getUTCDate() + Number(n || 0)); return x.toISOString().slice(0, 10); };
   var dayDiff = function (a, b) { return Math.round((new Date(a + 'T00:00:00Z') - new Date(b + 'T00:00:00Z')) / 864e5); };
@@ -195,7 +201,8 @@
   var canIn = function (br, k) { return !!GBR[br] && canRaw(GBR[br][k]); };
   var need = function (r) { if (!can(r)) throw err('You do not have permission for this. Ask your admin to give you the right.'); };
   function loadSettings() { return S.db.get('settings', 'main').then(function (x) { var d = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)); x = x || {};
-    ['transitDays', 'egMonths', 'egLists', 'rx', 'track', 'egFree'].forEach(function (k) { if (x[k] !== undefined && x[k] !== null) d[k] = x[k]; });
+    ['transitDays', 'egMonths', 'egLists', 'rx', 'track', 'egFree', 'closed'].forEach(function (k) { if (x[k] !== undefined && x[k] !== null) d[k] = x[k]; });
+    d.closed = Object.assign({ eg: [], rx: [], rr: [], rm: [] }, d.closed || {});
     d.rx = Object.assign({}, DEFAULT_SETTINGS.rx, d.rx || {}); d.egLists = Object.assign({}, DEFAULT_SETTINGS.egLists, d.egLists || {}); d.track = d.track || DEFAULT_SETTINGS.track; d.egFree = Object.assign({}, DEFAULT_SETTINGS.egFree, d.egFree || {}); SET = d; return d; }); }
   function loadMe(uid) { return S.db.get('users', uid).then(function (u) {
     if (!u) throw err('This login has no user profile. Ask your admin to set up your user ID.');
@@ -246,13 +253,14 @@
       .filter(function (o) { return o.items || o.container || o.supplier || o.sched; })
       .sort(function (a, b) { return monKey(a.month) - monKey(b.month) || (Number(a.sr) || 0) - (Number(b.sr) || 0); });
     var cols = {}; months.forEach(function (m) { cols[m] = EG_KEYS.concat(['eta', 'position', 'milestones', 'alert']); });
-    return { months: months, rows: rows, cols: cols, lists: SET.egLists, today: today(), url: '' }; }); };
+    return { months: months, rows: rows, cols: cols, lists: SET.egLists, closed: SET.closed.eg.slice(), today: today(), url: '' }; }); };
   API.saveEgyptEntry = function (o) { need('egEdit'); var v = o.v || {};
     if (!/^[A-Z]{3} \d{4}$/.test(String(o.month))) throw err('Invalid month');
     // Egypt details become compulsory only when the purchase is booked
     if (!o.row && v.purchase === 'Booked' && !String(v.inv || '').trim()) throw err('Invoice number is required to book the purchase');
     if (!o.row && !v.items && !v.container && !v.supplier) throw err('Enter at least the items, container number or supplier');
-    return S.db.all('eg').then(function (docs) {
+    return Promise.all([loadSettings(), S.db.all('eg')]).then(function (x0) { var docs = x0[1];
+      if (o.row) { var c0 = docs.filter(function (d) { return d._id === o.row; })[0]; if (c0) notClosed('eg', egMk(c0.month)); } else notClosed('eg', egMk(o.month));
       var data = {}; v.updated = today();
       EG_KEYS.forEach(function (k) { if (v[k] === undefined || v[k] === null) return; data[k] = EG_NUM[k] && v[k] !== '' ? Number(v[k]) : s_(v[k]); });
       if (o.row) { var cur = docs.filter(function (d) { return d._id === o.row; })[0]; if (!cur) throw err('This entry was deleted meanwhile. Click Refresh.');
@@ -264,7 +272,7 @@
       return S.db.set('eg', id, data).then(function () {
         if ((SET.egMonths || []).indexOf(o.month) < 0) return S.db.merge('settings', 'main', { egMonths: (SET.egMonths || []).concat([o.month]) }).catch(function () {}); })
         .then(function () { return { row: id, month: o.month }; }); }); };
-  API.deleteEgyptEntry = function (o) { need('egDel'); return S.db.del('eg', o.row).then(function () { return true; }); };
+  API.deleteEgyptEntry = function (o) { need('egDel'); return Promise.all([loadSettings(), S.db.get('eg', o.row)]).then(function (x) { if (x[1]) notClosed('eg', egMk(x[1].month)); return S.db.del('eg', o.row); }).then(function () { return true; }); };
 
   // ------------------------------------------------------------------ Global import
   API.getData = function () { need('gView'); return Promise.all([loadSettings(), S.db.all(GC())]).then(function (x) {
@@ -273,13 +281,13 @@
       (d.items || []).forEach(function (i) { items.push({ invoice: o.key, desc: s_(i.desc), qty: s_(i.qty), unit: s_(i.unit), remarks: s_(i.remarks), inv: s_(i.inv), barcode: s_(i.barcode), batch: s_(i.batch) }); });
       (d.containers || []).forEach(function (c) { containers.push({ key: o.key, no: s_(c.no), size: s_(c.size), seal: s_(c.seal), remarks: s_(c.remarks) }); }); });
     var r = SET.rx;
-    return { track: SET.track, liveApi: true, stages: r.stages, sizes: r.sizes, units: r.units, payments: r.payments, shipments: shipments, items: items, containers: containers, today: today(), url: '' }; }); };
+    return { closed: (SET.closed[GC()] || []).slice(), track: SET.track, liveApi: true, stages: r.stages, sizes: r.sizes, units: r.units, payments: r.payments, shipments: shipments, items: items, containers: containers, today: today(), url: '' }; }); };
   function findRx(docs, key) { return docs.filter(function (d) { var o = {}; RX_KEYS.forEach(function (k) { o[k] = s_(d[k]); }); return key && rxKey(o) === String(key); })[0] || null; }
   API.saveShipment = function (s, oldKey) { need('gEdit');
     if (!String(s.invoice || '').trim() && !s.po && !s.pi && !s.refId) { var t = new Date(); s.refId = 'BST-' + t.toISOString().slice(2, 10).replace(/-/g, '') + '-' + t.toTimeString().slice(0, 8).replace(/:/g, ''); }
     var newKey = rxKey(s);
-    return S.db.all(GC()).then(function (docs) {
-      var key = oldKey || newKey, cur = findRx(docs, key);
+    return Promise.all([loadSettings(), S.db.all(GC())]).then(function (x0) { var docs = x0[1];
+      var key = oldKey || newKey, cur = findRx(docs, key); if (cur) notClosed(GC(), rxMk(cur)); notClosed(GC(), rxMk(s));
       if (key !== newKey) { var dup = findRx(docs, newKey); if (dup && (!cur || dup._id !== cur._id)) throw err('A shipment with this reference already exists'); }
       if (!cur && !oldKey) { var d2 = findRx(docs, newKey); if (d2) throw err('A shipment with this reference already exists'); }
       var data = {}; RX_KEYS.forEach(function (k) { data[k] = s_(s[k]); });
@@ -289,11 +297,11 @@
       var id = cur ? cur._id : genId('S'); if (!cur) { data.created = new Date().toISOString(); data.createdBy = ME.userId || ''; } else { data.created = cur.created || ''; data.createdBy = cur.createdBy || cur.by || ''; }
       return S.db.set(GC(), id, data).then(function () { return newKey; }); }); };
   API.advanceStage = function (key) { need('gEdit'); return Promise.all([loadSettings(), S.db.all(GC())]).then(function (x) {
-    var cur = findRx(x[1], key); if (!cur) throw err('Shipment not found');
+    var cur = findRx(x[1], key); if (!cur) throw err('Shipment not found'); notClosed(GC(), rxMk(cur));
     var st = SET.rx.stages, next = st[Math.min(Math.max(st.indexOf(cur.stage), -1) + 1, st.length - 1)], up = { stage: next, updated: today() };
     if (next === 'Delivered to warehouse' && !cur.whDate) up.whDate = today();
     return S.db.merge(GC(), cur._id, up).then(function () { return next; }); }); };
-  API.deleteShipment = function (key) { need('gDel'); return S.db.all(GC()).then(function (docs) { var cur = findRx(docs, key); return cur ? S.db.del(GC(), cur._id) : null; }).then(function () { return true; }); };
+  API.deleteShipment = function (key) { need('gDel'); return Promise.all([loadSettings(), S.db.all(GC())]).then(function (x) { var cur = findRx(x[1], key); if (cur) notClosed(GC(), rxMk(cur)); return cur ? S.db.del(GC(), cur._id) : null; }).then(function () { return true; }); };
 
   // ------------------------------------------------------------------ Inspections + Matex payments
   var TAB = { egInsp: { col: 'insp', sc: 'eg', view: 'egView', edit: 'inspEdit', keys: INSP_KEYS }, rxInsp: { col: 'insp', sc: 'rx', view: 'gView', edit: 'inspEdit', keys: INSP_KEYS },
@@ -472,6 +480,7 @@
     resetUserLogin: { pre: function (o) { return S.db.get('users', o.uid); }, f: function (a, r, pre) { var p = pre || {}; return ['Changed user login', 'Users', (p.name || '') + ' (' + (p.userId || '') + ')', r && r.userId !== p.userId ? 'new user ID: ' + r.userId + ', new password' : 'new password']; } },
     deleteUser: { pre: function (uid) { return S.db.get('users', uid); }, f: function (a, r, pre) { var p = pre || {}; return ['Deleted user', 'Users', (p.name || '') + ' (' + (p.userId || '') + ')']; } },
     changeMyPassword: { f: function () { return ['Changed own password', 'Account', '']; } },
+    setMonthClosed: { f: function (a) { var n = { eg: 'Egypt', rx: 'Global import · UAE', rr: 'Global import · Riyadh', rm: 'Global import · Makkah' }; return [a[2] ? 'Closed month' : 'Reopened month', n[a[0]] || a[0], [].concat(a[1]).map(monLab).join(', ')]; } },
     saveSettings: { f: function (a) { return ['Changed settings', 'Settings', Object.keys(a[0] || {}).join(', ')]; } },
     importData: { f: function (a) { return ['Imported data', 'Settings', a[1] ? 'replaced existing data' : 'added to existing data']; } },
     exportBackup: { f: function () { return ['Downloaded backup', 'Settings', '']; } },
@@ -485,6 +494,10 @@
     return S.db.recent('activity', since, Math.min(Number(o.max) || 3000, 5000)).then(function (l) { return l.map(function (x) { return { at: x.at, uid: x.uid, userId: x.userId, name: x.name, action: x.action, section: x.section, ref: x.ref, detail: x.detail, device: x.device }; }); }); };
 
   // ------------------------------------------------------------------ settings, import, backup
+  API.setMonthClosed = function (sc, keys, closed) { need('settings'); if (['eg', 'rx', 'rr', 'rm'].indexOf(sc) < 0) throw err('Unknown section');
+    keys = [].concat(keys).filter(function (k) { return /^\d{4}-\d{2}$/.test(k); }); if (!keys.length) throw err('Choose a month');
+    return loadSettings().then(function () { var c = Object.assign({}, SET.closed), l = (c[sc] || []).filter(function (k) { return keys.indexOf(k) < 0; });
+      if (closed) l = l.concat(keys); c[sc] = l.sort(); return S.db.merge('settings', 'main', { closed: c }).then(function () { SET.closed = c; return c; }); }); };
   API.getSettings = function () { if (!ME) throw err('Sign in first.'); return loadSettings(); };
   API.saveSettings = function (x) { need('settings'); var up = {}; ['transitDays', 'egMonths', 'egLists', 'rx', 'egFree'].forEach(function (k) { if (x[k] !== undefined) up[k] = x[k]; });
     if (up.transitDays !== undefined) { up.transitDays = Number(up.transitDays); if (!(up.transitDays >= 0 && up.transitDays <= 90)) throw err('Transit days must be a number from 0 to 90.'); }

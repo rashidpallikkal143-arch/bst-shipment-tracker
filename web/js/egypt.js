@@ -70,6 +70,8 @@
   // several trucks / containers on one invoice: each truck is its own shipment, linked by 'grp'
   var SHARED = ['supplier', 'inv', 'invDate', 'poNo', 'poId', 'brand', 'origin', 'supPay', 'dSupPay', 'po', 'dPo'];
   var JOURNEY = ['sched', 'etaManual', 'loading', 'actual', 'egc', 'dEgcArr', 'dEgc', 'ferry', 'dFerry', 'ksa', 'dKsaArr', 'dKsa', 'bat', 'dBatArr', 'dBat', 'ghu', 'dGhuArr', 'dGhu', 'wh', 'delivered', 'purchase', 'dPurchase'];
+  var MNS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  function locked(r) { var p = String(r && r.month || '').toUpperCase().split(' '), i = MNS.indexOf(p[0]); return i >= 0 && ((window.E && E.closed) || []).indexOf(p[1] + '-' + ('0' + (i + 1)).slice(-2)) >= 0; }
   function groupOf(r) { if (!r || !r.grp || !window.E) return r && r.row ? [r] : []; return E.rows.filter(function (x) { return x.grp === r.grp; }).sort(function (a, b) { return (E.months.indexOf(a.month) - E.months.indexOf(b.month)) || num(a.sr) - num(b.sr); }); }
   function isLead(r) { var g = groupOf(r); return !g.length || g[0] === r || g[0].row === r.row; }
   function truckNo(r) { var g = groupOf(r); return g.length > 1 ? (g.indexOf(r) + 1) + '/' + g.length : ''; }
@@ -121,7 +123,7 @@
     return '<div class="egc' + (late ? ' late' : '') + '"><div class="egc-m" data-ei="' + r._i + '" title="Open details"><div class="egc-t"><b>' + esc(ref(r)) + '</b>' + (r.container && r.vehicle ? '<span class="mu">' + esc(r.vehicle) + '</span>' : '') + '</div>' +
       '<div class="egc-s">' + esc(supName(r.supplier) || 'Supplier not entered') + (truckNo(r) ? ' <span class="egb g" title="Trucks on this invoice">Truck ' + truckNo(r) + (r.inv ? ' · ' + esc(r.inv) : '') + '</span>' : '') + '</div><div class="mu">' + esc((its[0] && its[0].n) || '') + (its.length > 1 ? ' +' + (its.length - 1) : '') + (ctnOf(r) ? ' · ' + nf(ctnOf(r)) + ' CTN' : '') + '</div>' +
       '<div class="egc-f"><span class="mu">' + esc(when) + '</span>' + al + (nfix ? '<span class="egb w" title="Needs fixing">⚠ ' + nfix + '</span>' : '') + (drvNew(r).length ? '<span class="egb g" style="align-self:flex-start;flex:0 0 auto" title="New driver update">📲 ' + drvNew(r).length + '</span>' : '') + '</div></div>' +
-      (can('egEdit') ? '<div class="egc-a">' + (s < K.CLOSED ? '<button type="button" class="p" data-egx="next" data-i="' + r._i + '">' + esc(STEP[s].b) + ' ▸</button>' : '') + (s >= K.TOPORT && s <= K.TOWH ? waBtn(r, 'ic') : '') + '<button type="button" data-egx="edit" data-i="' + r._i + '" title="Edit">✎</button></div>' : '') + '</div>'; }
+      (can('egEdit') && locked(r) ? '<div class="egc-a"><span class="egb" style="background:#fdecea;color:#b42318" title="Closed month: view only">🔒 Closed month</span></div>' : can('egEdit') ? '<div class="egc-a">' + (s < K.CLOSED ? '<button type="button" class="p" data-egx="next" data-i="' + r._i + '">' + esc(STEP[s].b) + ' ▸</button>' : '') + (s >= K.TOPORT && s <= K.TOWH ? waBtn(r, 'ic') : '') + '<button type="button" data-egx="edit" data-i="' + r._i + '" title="Edit">✎</button></div>' : '') + '</div>'; }
   var FOLD = (function () { try { return JSON.parse(localStorage.getItem('bst.egfold') || '{}') || {}; } catch (e) { return {}; } })();
   function cl(k) { return FOLD[k] ? ' egcl' : ''; }
   function ar(k) { return '<span class="egar" aria-hidden="true">' + (FOLD[k] ? '▸' : '▾') + '</span>'; }
@@ -302,12 +304,13 @@
     r = r && r.month ? r : null; pre = r ? null : (pre || null); window.EGEDIT = r; window.EITEMS = true;
     var o = r || pre || {}, val = function (k) { return o[k] != null ? o[k] : ''; };
     var cur = r ? r.month : ((pre && pre.month && E.months.indexOf(pre.month) >= 0 ? pre.month : (month !== 'ALL' ? month : E.months[E.months.length - 1])) || '');
+    if (!r && locked({ month: cur })) cur = E.months.filter(function (m) { return !locked({ month: m }); }).pop() || cur;
     var inp = function (k, label, type, extra) { return '<label>' + label + '<input data-e="' + k + '" value="' + esc(val(k)) + '"' + (type === 'date' ? ' type="date"' : type === 'number' ? ' type="text" inputmode="decimal" autocomplete="off" data-num="1"' : '') + (extra || '') + '></label>'; };
     var sel = function (k) { return '<select data-e="' + k + '">' + (typeof egOpt === 'function' ? egOpt(k, val(k)) : '') + '</select>'; };
     var sups = {}; E.rows.forEach(function (x) { if (x.supplier && !OWN.test(x.supplier)) sups[supName(x.supplier)] = 1; });
     var h = '<div class="egf-top"><h2>' + (r ? 'Edit Egypt shipment · ' + esc(r.month) + ' · #' + esc(r.sr) : pre ? 'New Egypt shipment from ' + esc(pre.poNo || 'purchase order') : 'New Egypt shipment') + '</h2><button data-x="ov3" type="button">Close</button></div>' +
       '<div class="egf-nav">' + SEC.map(function (x) { return '<button type="button" data-egs="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="egf-sec" id="egs-order"><h3>Order & invoice</h3><div class="g"><label>Month<select id="ef-m"' + (r ? ' disabled' : '') + '>' + E.months.map(function (m) { return '<option' + (m === cur ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></label>' +
+      '<div class="egf-sec" id="egs-order"><h3>Order & invoice</h3><div class="g"><label>Month<select id="ef-m"' + (r ? ' disabled' : '') + '>' + E.months.filter(function (m) { return r || m === cur || !locked({ month: m }); }).map(function (m) { return '<option' + (m === cur ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></label>' +
       inp('sr', 'Order no.', 'number', ' placeholder="auto"') + inp('supplier', 'Supplier (Egypt)', '', ' list="egf-sup" placeholder="e.g. Wega Foods"') + inp('inv', 'Invoice no.', '', ' placeholder="needed at purchase booking"') + inp('invDate', 'Invoice date', 'date') +
       inp('poNo', 'PO / schedule no.') + '<input type="hidden" data-e="poId" value="' + esc(val('poId')) + '">' + inp('brand', 'Brand') + inp('origin', 'Origin') + inp('sched', 'ETD (planned dispatch)', 'date') + inp('invAmt', 'Invoice amount to supplier ($)', 'number') + '</div>' +
       '<datalist id="egf-sup">' + Object.keys(sups).sort().map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist></div>' +
@@ -580,6 +583,7 @@
       if (x === 'dup') { var u0 = fu(); return u0 && applyUp(u0); } if (x === 'dok' || x === 'dno') { b.disabled = true; return B.call('setDriverUpdate', b.dataset.u, x === 'dok' ? 'applied' : 'dismissed').then(function () { loadDrv(true); }); }
       if (x === 'drefresh') return loadDrv(true); if (x === 'dnotif') { if (Notification.permission === 'granted') return alert('The 9:00 reminder is on in this browser. It shows while the app is open (a tab can stay in the background).'); return Notification.requestPermission().then(function () { render(); notifyCheck(); }); }
       var x = b.dataset.egx; if (x === 'new') return openForm(); if (x === 'report') return report(); if (x === 'freedef') return freeDefaults(); if (!r) return;
+      if ((x === 'next' || x === 'edit' || x === 'paid' || x === 'fix') && locked(r)) return alert(r.month + ' is closed, so its entries are view only. Ask the admin to reopen the month.');
       if (x === 'wa') return waAsk(r); if (x === 'next') return nextStep(r); if (x === 'edit') return openForm(r); if (x === 'paid') return markPaid(r, b.dataset.k); if (x === 'fix') return openForm(r, null, b.dataset.sec); }); }
   // take over the Egypt entry form, the overview and the details view
   window.openEg = function (r, pre) { return openForm(r, pre); };

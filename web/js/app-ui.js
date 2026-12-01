@@ -14,6 +14,7 @@
     '.lg-card .p{width:100%;margin-top:14px;padding:11px;font-size:15px}.lg-m{color:var(--er);font-weight:600;font-size:13px;margin-top:8px;min-height:1px}' +
     '.lg-demo{background:#fff4e0;color:#8a5300;border:1px solid #f6d7a7;border-radius:10px;padding:8px 10px;font-size:12.5px;margin-top:12px;text-align:left}' +
     '.lg-lk{background:none;border:0;color:#0b6e3a;text-decoration:underline;font-size:13px;margin-top:10px;padding:0}' +
+    '.mcy{border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin-top:10px}.mcy-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.mcy-h b{font-size:16px}.mcm{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.mcb{border:1px solid #bfe3cf;background:#e9f7ef;color:#006b35;border-radius:8px;padding:7px 4px;font-weight:600}.mcb.c{background:#fdecea;border-color:#f5c2bd;color:#b42318}.mcb:disabled{opacity:.35}body.m .mcm{grid-template-columns:repeat(4,minmax(0,1fr))}' +
     '#ovacc,#ovusr,#ovset,#ovact{z-index:96}#ovact{z-index:97}.af{grid-template-columns:repeat(4,minmax(0,1fr))}.ak{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:#eef2f6;color:#334}.ak.li{background:#e3f4ea;color:#0b6b3a}.ak.lo{background:#f1f1f1;color:#666}.ak.ad{background:#e6effc;color:#1d4f9a}.ak.ed{background:#fff3dc;color:#8a5a00}.ak.dl{background:#fde7e5;color:#b3261e}.ak.uu{background:#efe7fb;color:#5b2d91}' +
     // iPhone/Android: keep windows below the clock bar; big close button on every window
     'body.m .ovl{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);background:#04512c}body.m .ovl .box{min-height:calc(100% - env(safe-area-inset-top))}' +
@@ -267,11 +268,30 @@
         '<div style="font-size:12.5px;font-weight:600;margin-top:10px">Dropdown lists (one option per line)</div><div class="sg" style="margin-top:6px">' + EGL.map(function (l) { return '<label>' + l[1] + '<textarea data-egl="' + l[0] + '">' + lines(s.egLists[l[0]]) + '</textarea></label>'; }).join('') + '</div></div>' +
         '<div class="us"><h3>Global import</h3><div class="sg">' + RXL.map(function (l) { return '<label>' + l[1] + '<textarea data-rxl="' + l[0] + '">' + lines(s.rx[l[0]]) + '</textarea></label>'; }).join('') + '</div></div>' +
         '<div class="ab"><button class="p" id="st-sv" type="button">Save settings</button><span class="mu" id="st-m" style="align-self:center"></span></div>' +
+        '<div class="us" id="mc-box"><h3>🔒 Month closing</h3><div class="mu">Close a month (or a whole year) when its work is finished. A closed month stays in every list and report, but its entries become <b>view only</b>: nobody can add, edit, move or delete them until you reopen it.</div>' +
+        '<div class="ab"><label style="display:flex;align-items:center;gap:8px;font-size:13px">Section <select id="mc-sc" style="width:auto"><option value="eg">UAE · Egypt</option><option value="rx">UAE · Global import</option><option value="rr">KSA · Riyadh Global</option><option value="rm">KSA · Makkah Global</option></select></label><span class="mu" id="mc-m"></span></div><div id="mc-b"></div></div>' +
         '<div class="us"><h3>Import data</h3><div class="mu">Bring in the file made by <b>exportForNewApp</b> in the old Google Apps Script, or a backup file from this app.</div>' +
         '<div class="ab"><input type="file" id="im-f" accept=".json,application/json"><label style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="im-r" style="width:auto"> Replace all existing shipments, containers, inspections and payments</label></div>' +
         '<div class="ab"><button class="p" id="im-go" type="button">Import</button><span class="mu" id="im-m" style="align-self:center"></span></div></div>' +
         '<div class="us"><h3>Backup</h3><div class="mu">Download everything as one file. Keep it safe: it can be imported back here at any time.</div><div class="ab"><button type="button" id="bk-go">⬇ Download backup</button><span class="mu" id="bk-m" style="align-self:center"></span></div></div>' +
         (B.mode === 'demo' ? '<div class="lg-demo"><b>Demo mode.</b> Data is saved only on this device until Firebase is connected (js/config.js).</div>' : '');
+      // month closing
+      var CL = s.closed || {}, MNL = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      var tdk = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()).slice(0, 7), cy = +tdk.slice(0, 4);
+      var drawMc = function () { var sc = $('mc-sc').value, l = CL[sc] || [], y0 = cy - 1;
+        (s.egMonths || []).concat(l).forEach(function (m) { var y = +(String(m).match(/\d{4}/) || [0])[0]; if (y && y < y0) y0 = y; });
+        var h = ''; for (var y = cy; y >= y0; y--) { var ks = [], nC = 0; for (var i = 1; i <= 12; i++) { var k = y + '-' + ('0' + i).slice(-2); if (k <= tdk) { ks.push(k); if (l.indexOf(k) >= 0) nC++; } }
+          h += '<div class="mcy"><div class="mcy-h"><b>' + y + '</b><span class="mu">' + (nC ? nC + ' of ' + ks.length + ' closed' : 'all open') + '</span>' +
+            (nC < ks.length ? '<button type="button" class="sm" data-mcy="' + y + '" data-c="1">🔒 Close whole year</button>' : '') + (nC ? '<button type="button" class="sm" data-mcy="' + y + '" data-c="0">🔓 Reopen year</button>' : '') + '</div><div class="mcm">' +
+            MNL.map(function (n, i) { var k = y + '-' + ('0' + (i + 1)).slice(-2), c = l.indexOf(k) >= 0, fut = k > tdk; return '<button type="button" class="mcb' + (c ? ' c' : '') + '"' + (fut ? ' disabled' : '') + ' data-mck="' + k + '" title="' + (fut ? 'Not started yet' : c ? 'Closed: click to reopen' : 'Open: click to close') + '">' + (c ? '🔒 ' : '') + n + '</button>'; }).join('') + '</div></div>'; }
+        $('mc-b').innerHTML = h; };
+      var setMc = function (keys, close, what) { var sc = $('mc-sc').value, nm = $('mc-sc').selectedOptions[0].textContent;
+        if (!confirm((close ? 'Close ' : 'Reopen ') + what + ' in ' + nm + '?\n\n' + (close ? 'Its entries become view only for everyone until it is reopened.' : 'Its entries can be edited again.'))) return;
+        $('mc-m').textContent = 'Saving…'; B.call('setMonthClosed', sc, keys, close).then(function (c) { CL = c; $('mc-m').textContent = '✓ Saved'; drawMc(); }, function (e) { $('mc-m').textContent = e.message; }); };
+      $('mc-sc').onchange = drawMc; drawMc();
+      $('mc-b').onclick = function (e) { var b = e.target.closest('[data-mck],[data-mcy]'); if (!b || b.disabled) return; var sc = $('mc-sc').value, l = CL[sc] || [];
+        if (b.dataset.mck) { var k = b.dataset.mck; return setMc([k], l.indexOf(k) < 0, MNL[+k.slice(5) - 1] + ' ' + k.slice(0, 4)); }
+        var y = b.dataset.mcy, ks = []; for (var i = 1; i <= 12; i++) { var k2 = y + '-' + ('0' + i).slice(-2); if (k2 <= tdk) ks.push(k2); } setMc(ks, b.dataset.c === '1', 'the whole year ' + y); };
       $('st-nm').onclick = function () { var M = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'], last = mons[mons.length - 1] || (M[new Date().getMonth()] + ' ' + new Date().getFullYear()), p = last.split(' '),
         mi = M.indexOf(p[0]) + 1, y = Number(p[1]); if (!mons.length) mi--; if (mi > 11) { mi = 0; y++; } var n = M[mi] + ' ' + y; if (mons.indexOf(n) < 0) mons.push(n);
         $('st-mo').innerHTML = mons.map(function (m) { return '<span class="rch">' + esc(m) + '</span>'; }).join(''); $('st-m').textContent = 'Added ' + n + '. Click Save settings.'; };

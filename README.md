@@ -173,3 +173,9 @@ Fields added: egc, dEgcArr, dEgc, bat, dBatArr, dBat, etaManual, ftEgc/feEgc, ft
 - Rights per branch (Users & rights): *KSA Riyadh Global: view / add & edit / delete* and *KSA Makkah Global: view / add & edit / delete*. The old Global rights are now labelled *UAE Global import*. A user with only one section's right goes straight into it.
 - In Riyadh and Makkah the port and authority pick-lists are Saudi (Jeddah Islamic Port, King Abdulaziz Port Dammam, Riyadh Dry Port, airports, Al Batha, Al Haditha; ZATCA, SFDA, MEWA, SASO/SABER). Any other value can still be typed.
 - The nightly backup includes Riyadh and Makkah.
+
+## Month closing (view-only months)
+
+- **Settings → 🔒 Month closing** (admin): pick a section (UAE Egypt, UAE Global, KSA Riyadh, KSA Makkah) and click a month to close or reopen it, or use *Close whole year* / *Reopen year*.
+- A closed month stays in every month list, dashboard and report (marked 🔒), but its entries are view only: add, edit, next step, move into the month and delete are all refused with a clear message. New Egypt entries cannot pick a closed month.
+- Stored in `settings/main.closed` as `{ eg: ['2026-11'], rx: [...], rr: [...], rm: [...] }`. Egypt uses the entry's month tab; Global uses the PI date month (else the month field, else ETA/ETD). Every change is in the activity log.
