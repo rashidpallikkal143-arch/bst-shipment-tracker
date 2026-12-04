@@ -290,7 +290,7 @@
     var shipments = [], items = [], containers = [];
     x[1].forEach(function (d) { var o = {}; RX_KEYS.forEach(function (k) { o[k] = s_(d[k]); }); o.key = rxKey(o); if (!o.key) return; o._doc = d._id; shipments.push(o);
       (d.items || []).forEach(function (i) { items.push({ invoice: o.key, desc: s_(i.desc), qty: s_(i.qty), unit: s_(i.unit), remarks: s_(i.remarks), inv: s_(i.inv), barcode: s_(i.barcode), batch: s_(i.batch) }); });
-      (d.containers || []).forEach(function (c) { containers.push({ key: o.key, no: s_(c.no), size: s_(c.size), seal: s_(c.seal), remarks: s_(c.remarks) }); }); });
+      (d.containers || []).forEach(function (c) { containers.push({ key: o.key, no: s_(c.no), size: s_(c.size), seal: s_(c.seal), remarks: s_(c.remarks), arr: s_(c.arr), temp: s_(c.temp), reefer: s_(c.reefer) }); }); });
     var r = SET.rx;
     return { closed: (SET.closed[GC()] || []).slice(), track: SET.track, liveApi: true, stages: r.stages, sizes: r.sizes, units: r.units, payments: r.payments, shipments: shipments, items: items, containers: containers, today: today(), url: '' }; }); };
   function findRx(docs, key) { return docs.filter(function (d) { var o = {}; RX_KEYS.forEach(function (k) { o[k] = s_(d[k]); }); return key && rxKey(o) === String(key); })[0] || null; }
@@ -303,7 +303,7 @@
       if (!cur && !oldKey) { var d2 = findRx(docs, newKey); if (d2) throw err('A shipment with this reference already exists'); }
       var data = {}; RX_KEYS.forEach(function (k) { data[k] = s_(s[k]); });
       data.items = (s.items || []).filter(function (i) { return i.desc || i.qty; }).map(function (i) { return { desc: s_(i.desc), qty: s_(i.qty), unit: s_(i.unit), remarks: s_(i.remarks), inv: s_(i.inv), barcode: s_(i.barcode), batch: s_(i.batch) }; });
-      data.containers = (s.containers || []).filter(function (c) { return String(c.no || '').trim(); }).map(function (c) { return { no: s_(c.no).trim(), size: s_(c.size), seal: s_(c.seal), remarks: s_(c.remarks) }; });
+      data.containers = (s.containers || []).filter(function (c) { return String(c.no || '').trim(); }).map(function (c) { return { no: s_(c.no).trim(), size: s_(c.size), seal: s_(c.seal), remarks: s_(c.remarks), arr: s_(c.arr), temp: s_(c.temp), reefer: s_(c.reefer) }; });
       data.updated = today(); data.by = ME.userId || '';
       var id = cur ? cur._id : genId('S'); if (!cur) { data.created = new Date().toISOString(); data.createdBy = ME.userId || ''; } else { data.created = cur.created || ''; data.createdBy = cur.createdBy || cur.by || ''; }
       return S.db.set(GC(), id, data).then(function () { return newKey; }); }); };
@@ -558,7 +558,7 @@
       if (!r.sched && !r.actual && r.eta) d.etaManual = s_(r.eta); out.eg.push(d); });
     (g.shipments || []).forEach(function (s) { var d = {}; RX_KEYS.forEach(function (k) { d[k] = s_(s[k]); }); var key = rxKey(d);
       d.items = (g.items || []).filter(function (i) { return s_(i.invoice) === key; }).map(function (i) { return { desc: s_(i.desc), qty: s_(i.qty), unit: s_(i.unit), remarks: s_(i.remarks), inv: s_(i.inv), barcode: s_(i.barcode), batch: s_(i.batch) }; });
-      d.containers = (g.containers || []).filter(function (c) { return s_(c.key) === key; }).map(function (c) { return { no: s_(c.no), size: s_(c.size), seal: s_(c.seal), remarks: s_(c.remarks) }; });
+      d.containers = (g.containers || []).filter(function (c) { return s_(c.key) === key; }).map(function (c) { return { no: s_(c.no), size: s_(c.size), seal: s_(c.seal), remarks: s_(c.remarks), arr: s_(c.arr), temp: s_(c.temp), reefer: s_(c.reefer) }; });
       if (!d.containers.length && d.ref) d.containers = d.ref.split(/\s*[,;\n]\s*/).filter(Boolean).map(function (n) { return { no: n, size: d.contSize, seal: '', remarks: '' }; });
       out.rx.push(d); });
     ['eg', 'rx'].forEach(function (sc) { ((j.inspections || {})[sc] || []).forEach(function (r) { var d = { sc: sc }; INSP_KEYS.forEach(function (k) { d[k] = s_(r[k]); }); d.id = d.id || genId('R'); out.insp.push(d); }); });

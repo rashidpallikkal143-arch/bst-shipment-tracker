@@ -202,3 +202,11 @@ Fields added: egc, dEgcArr, dEgc, bat, dBatArr, dBat, etaManual, ftEgc/feEgc, ft
   - Shows purchase cost, expenses, total cost, cost per carton, invoice value, profit, **margin %** (of the invoice) and **markup %** (on cost), and a product-wise per-carton result (expenses shared by cartons).
 - **P&L report** tab: totals, per container, by product, by supplier, by month and the expenses make-up; filters, print / PDF and Excel (CSV, one line per product).
 - Stored in Firestore `aspl` (one doc per Egypt truck); included in the backup.
+
+## Monthly container arrival report
+
+- **🧾 Arrival report** button in every section toolbar (Egypt, UAE Global, Riyadh, Makkah); anyone who can open the section can use it.
+- Pick a month (it opens on last month early in a month, when that is the one to submit). Lists every container that reached the Baniyas Spike warehouse in that month: container no., truck / size, supplier, invoice, origin (and vessel / B/L for Global), departed origin (ATD; ETD marked when only planned), arrived warehouse, transit days, temperature °C and reefer condition at arrival (problems in red), items, remarks.
+- Summary: containers arrived, cartons / quantity, average transit days, reefer / temperature issues, temperatures not entered. Signature lines for Prepared / Checked / Approved.
+- **Print / PDF** (A4 landscape) or **Excel (CSV)**.
+- Egypt uses the truck's delivered date and the temperature / reefer entered when the purchase is booked. Global containers have new fields in the entry form: **Arrived at warehouse** (defaults to the shipment's warehouse date), **Temp. at arrival (°C)** and **Reefer condition**.
