@@ -32,7 +32,7 @@
       return ((window.E && E.rows) || []).map(function (r) {
         return { unit: 'eg:' + r.row, ref: r.container || r.vehicle || ('#' + r.sr), sub: (r.vehicle && r.container ? 'Truck ' + r.vehicle + ' · ' : '') + r.month + ' · #' + r.sr, month: lab2k(r.month), supplier: r.supplier || '', inv: r.inv || '',
           items: parse(r.items).map(function (i) { return { name: i.n, qty: num(i.c), unit: 'CTN', bc: i.bc || '' }; }), src: r,
-          hint: [r.invAmt ? ['Supplier invoice (product cost)', r.invAmt, 'Invoice amount in the tracker'] : null, r.frAmt ? ['Freight', r.frAmt, 'Freight amount in the tracker'] : null].filter(Boolean) };
+          hint: egHints(r) };
       });
     }
     var D0 = window.D || {}, out = [], mkf = typeof mk === 'function' ? mk : function (s) { return String(s.piDate || '').slice(0, 7); };
@@ -46,6 +46,15 @@
     });
     return out;
   }
+  // BST's costs for an Egypt container, from the shipment's Payments & costs: Al Saih invoice, freight (advance + driver cash), Matex
+  function egHints(r) { var F = window.EGFIN, h = []; if (!F) return [r.invAmt ? ['Supplier invoice (product cost)', r.invAmt, 'Invoice amount in the tracker', 'USD'] : null, r.frAmt ? ['Freight', r.frAmt, 'Freight amount in the tracker', 'USD'] : null].filter(Boolean);
+    var a = F.as(r), fr = F.finOf(r, 'finFr') || {}, mx = F.mx(r);
+    if (a.amt) h.push(['Supplier invoice (product cost)', a.amt, 'Al Saih invoice', a.cur]); else if (r.invAmt) h.push(['Supplier invoice (product cost)', r.invAmt, 'Invoice amount in the tracker', 'USD']);
+    (fr.adv || []).forEach(function (x) { if (num(x.amt)) h.push(['Freight', x.amt, 'freight advance ' + (x.d || ''), x.cur || 'USD']); });
+    (fr.cash || []).forEach(function (x) { if (num(x.aed)) h.push(['Freight', x.aed, 'driver cash ' + (x.d || ''), 'AED']); });
+    if (!(fr.adv || []).length && !(fr.cash || []).length && r.frAmt) h.push(['Freight', r.frAmt, 'Freight amount in the tracker', 'USD']);
+    mx.forEach(function (x) { if (num(x.amount)) h.push(['Clearing / agent charges', x.amount, 'Matex ' + (x.inv || '') + (x.desc ? ' · ' + x.desc : ''), 'AED']); });
+    return h; }
   function prodPrice(it) {
     var P = A.prods, bc = String(it.bc || '').replace(/\s+/g, ''), nm = String(it.name || '').trim().toLowerCase(), p = null;
     if (bc) p = P.filter(function (x) { return x.barcode === bc; })[0];
@@ -178,7 +187,7 @@
     var base = baseOf(A.sc), ed = canAc(A.sc, 'Edit'), sh = JSON.parse(JSON.stringify(A.by[unitId] || { costs: [], sales: { mode: 'items', cur: base, total: 0, rate: 1, lines: [] }, notes: '' }));
     if (!sh.sales) sh.sales = { mode: 'items', cur: base, total: 0, rate: 1, lines: [] };
     var lines = salesLines(u, sh);
-    var hints = u.hint.slice(); if (A.sc === 'eg') A.mx.filter(function (m) { var c = String(m.container || '').trim().toUpperCase(); return c && (c === String(u.src.container || '').toUpperCase() || c === String(u.src.vehicle || '').toUpperCase()); })
+    var hints = u.hint.slice(); if (A.sc === 'eg' && !(window.EGFIN && EGFIN.mx(u.src).length)) A.mx.filter(function (m) { var c = String(m.container || '').trim().toUpperCase(); return c && (c === String(u.src.container || '').toUpperCase() || c === String(u.src.vehicle || '').toUpperCase()); })
       .forEach(function (m) { hints.push(['Clearing / agent charges', m.amount, 'Matex ' + (m.desc || m.inv || ''), 'AED']); });
     var dis = ed ? '' : ' disabled';
     function costRow(c, i) { var other = c.cur && c.cur !== base;

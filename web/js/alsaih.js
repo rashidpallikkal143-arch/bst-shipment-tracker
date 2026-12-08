@@ -6,7 +6,7 @@
   var B = window.BST; if (!B) return;
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  var HEADS = ['Packing materials', 'Cold storage', 'Loading / labour', 'Transport to port', 'Export customs & clearance', 'Certificates (origin, phyto, health)', 'Port & terminal (Safaga)', 'Ferry / sea freight', 'Truck freight to UAE', 'Inspection / lab', 'Bank charges', 'Commission', 'Other'];
+  var HEADS = ['Packing materials', 'Carton cost', 'Packing cover / bags', 'Travel allowance', 'Safaga clearing agent', 'Cold storage', 'Loading / labour', 'Transport to port', 'Export customs & clearance', 'Certificates (origin, phyto, health)', 'Port & terminal (Safaga)', 'Ferry / sea freight', 'Truck freight to UAE', 'Inspection / lab', 'Bank charges', 'Commission', 'Other'];
   var CURS = ['EGP', 'USD', 'EUR', 'AED', 'SAR'];
   var MONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var A = { list: [], by: {}, mon: '', st: '', q: '', tab: 'list' };
@@ -24,9 +24,15 @@
     var parse = typeof egParseItems === 'function' ? egParseItems : function () { return []; };
     return ((window.E && E.rows) || []).map(function (r) {
       return { row: r.row, ref: r.container || r.vehicle || ('#' + r.sr), sub: (r.vehicle && r.container ? 'Truck ' + r.vehicle + ' · ' : '') + r.month + ' · #' + r.sr, month: lab2k(r.month), supplier: r.supplier || '', inv: r.inv || '',
-        loaded: !!(r.actual || /dispatch/i.test(r.loading || '')), invAmt: r.invAmt || '', items: parse(r.items).map(function (i) { return { name: i.n, qty: num(i.c), pack: i.p || '' }; }) };
+        loaded: !!(r.actual || /dispatch/i.test(r.loading || '')), invAmt: (window.EGFIN && EGFIN.as(r).amt) || r.invAmt || '', invCur: window.EGFIN && EGFIN.as(r).amt ? EGFIN.as(r).cur : 'USD', hint: expHints(r), items: parse(r.items).map(function (i) { return { name: i.n, qty: num(i.c), pack: i.p || '' }; }) };
     });
   }
+  // Egypt costs already entered on the shipment (5 · Payments & costs), offered as one-click expense lines
+  function expHints(r) { var F = window.EGFIN; if (!F) return []; var h = [], c = F.finOf(r, 'finCost') || {}, sf = F.finOf(r, 'finSaf') || {}, fr = F.finOf(r, 'finFr') || {};
+    [['packing', 'Packing materials'], ['carton', 'Carton cost'], ['cover', 'Packing cover / bags'], ['travel', 'Travel allowance'], ['other', 'Other']].forEach(function (k) { if (num(c[k[0]])) h.push({ head: k[1], amt: num(c[k[0]]), cur: 'EGP', note: k[0] === 'other' ? c.otherNote || 'from the shipment' : 'from the shipment' }); });
+    if (num(sf.amt)) h.push({ head: 'Safaga clearing agent', amt: num(sf.amt), cur: 'EGP', note: sf.agent || 'from the shipment' });
+    (fr.adv || []).forEach(function (a) { if (num(a.amt)) h.push({ head: 'Truck freight to UAE', amt: num(a.amt), cur: a.cur || 'USD', note: 'freight advance ' + (a.d || '') }); });
+    return h; }
   // the sheet joined to the container's current product lines (lines follow the tracker; prices stay with the product name)
   function lines(u, sh) {
     var buy = (sh && sh.buy) || [], sale = (sh && sh.sale && sh.sale.lines) || [];
@@ -143,7 +149,7 @@
             '<td><input data-k="price" inputmode="decimal" value="' + esc(b.price || '') + '"' + dis + '></td><td class="n"><b data-bt="' + i + '">' + money(c.L[i] ? c.L[i].cost : 0) + '</b></td></tr>'; }).join('') +
           '</tbody><tfoot><tr><td colspan="6">Purchase cost</td><td class="n" data-sum="buy">' + money(c.buy) + '</td></tr></tfoot></table></div>' : '<div class="mu">This truck has no product lines in the Egypt tracker yet. Add the items there first (Name: N ctn).</div>') +
         '<datalist id="sa-sup">' + Object.keys(units().reduce(function (a, x) { if (x.supplier) a[x.supplier] = 1; return a; }, {})).sort().map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>' +
-        '<h3 class="sa-h3">2 · Other expenses in Egypt</h3>' +
+        '<h3 class="sa-h3">2 · Other expenses in Egypt</h3>' + (ed && u.hint.length ? '<div class="achint">' + u.hint.map(function (x, i) { var have = sh.exp.some(function (e) { return e.head === x.head && num(e.amt) === x.amt; }); return have ? '' : '<button type="button" data-sh="' + i + '">+ ' + esc(x.head) + ': ' + esc(money(x.amt, 0)) + ' ' + esc(x.cur) + ' <span class="mu">(' + esc(x.note) + ')</span></button>'; }).join('') + (u.hint.every(function (x) { return sh.exp.some(function (e) { return e.head === x.head && num(e.amt) === x.amt; }); }) ? '' : '<button type="button" data-sh="all">+ Add all</button>') + '</div>' : '') +
         '<div class="tw"><table class="actb sa-t"><colgroup><col style="width:30%"><col style="width:28%"><col style="width:10%"><col style="width:14%"><col style="width:14%"><col style="width:4%"></colgroup><thead><tr><th>Expense</th><th>Note</th><th>Currency</th><th>Amount</th><th class="n">EGP</th><th></th></tr></thead><tbody>' +
           (sh.exp.length ? sh.exp.map(function (x, i) { return '<tr data-e="' + i + '"><td><input data-k="head" list="sa-heads" value="' + esc(x.head || '') + '"' + dis + '></td><td><input data-k="note" value="' + esc(x.note || '') + '"' + dis + '></td><td>' + curSel('data-k="cur"', x.cur) + '</td>' +
             '<td><input data-k="amt" inputmode="decimal" value="' + esc(x.amt || '') + '"' + dis + '></td><td class="n"><b data-et="' + i + '">' + money(num(x.amt) * rate(sh, x.cur)) + '</b></td><td>' + (ed ? '<button type="button" class="x" style="border:0;background:none;color:#b42318;font-size:18px" data-ed="' + i + '">×</button>' : '') + '</td></tr>'; }).join('') : '<tr><td colspan="6" class="mu">No expenses yet.</td></tr>') +
@@ -151,7 +157,7 @@
         '<datalist id="sa-heads">' + HEADS.map(function (h) { return '<option value="' + esc(h) + '">'; }).join('') + '</datalist>' +
         '<h3 class="sa-h3">3 · Al Saih invoice to BST</h3><div class="acmode"><label><input type="radio" name="sam" value="items"' + (sh.sale.mode !== 'total' ? ' checked' : '') + dis + '> Price per carton for each product</label><label><input type="radio" name="sam" value="total"' + (sh.sale.mode === 'total' ? ' checked' : '') + dis + '> Invoice total</label>' +
         '<label>Currency ' + curSel('id="sa-sc" style="width:auto"', sh.sale.cur || 'USD') + '</label></div>' +
-        (sh.sale.mode === 'total' ? '<div class="ab"><label>Invoice total (' + esc(sh.sale.cur) + ')<input id="sa-tot" inputmode="decimal" value="' + esc(sh.sale.total || '') + '"' + dis + '></label>' + (u.invAmt && ed ? '<button type="button" id="sa-useinv">Use the tracker invoice amount: ' + esc(u.invAmt) + '</button>' : '') + '</div><div class="mu">The total is shared over the products by cartons for the product figures.</div>'
+        (sh.sale.mode === 'total' ? '<div class="ab"><label>Invoice total (' + esc(sh.sale.cur) + ')<input id="sa-tot" inputmode="decimal" value="' + esc(sh.sale.total || '') + '"' + dis + '></label>' + (u.invAmt && ed ? '<button type="button" id="sa-useinv">Use the Al Saih invoice amount on the shipment: ' + esc(u.invAmt) + ' ' + esc(u.invCur) + '</button>' : '') + '</div><div class="mu">The total is shared over the products by cartons for the product figures.</div>'
           : (u.items.length ? '<div class="tw"><table class="actb sa-t" style="min-width:600px"><colgroup><col style="width:34%"><col style="width:14%"><col style="width:22%"><col style="width:15%"><col style="width:15%"></colgroup><thead><tr><th>Product</th><th class="n">Cartons</th><th>Price / carton (' + esc(sh.sale.cur) + ')</th><th class="n">Invoice (EGP)</th><th class="n">Margin %</th></tr></thead><tbody>' +
             sh.sale.lines.map(function (l, i) { var ls = !num(l.price) && lastSale(l.name), L = c.L[i] || {}, lc = (L.cost || 0) + (L.expShare || 0);
               return '<tr><td><b>' + esc(l.name) + '</b>' + (ls && ed ? '<div><a class="eglnk" data-ls="' + i + '">use last price ' + esc(money(ls.p)) + ' ' + esc(ls.c) + '</a></div>' : '') + '</td><td class="n">' + money(u.items[i] ? u.items[i].qty : 0, 0) + '</td><td><input data-sp="' + i + '" inputmode="decimal" value="' + esc(l.price || '') + '"' + dis + '></td>' +
@@ -180,10 +186,11 @@
       S.querySelectorAll('[data-ed]').forEach(function (x) { x.onclick = function () { read(); sh.exp.splice(+x.dataset.ed, 1); paint(); }; });
       S.querySelectorAll('[data-lb]').forEach(function (x) { x.onclick = function () { read(); var b = sh.buy[+x.dataset.lb], l = lastBuy(b.name, b.supplier); if (l) { b.price = l.p; b.cur = l.c; } paint(); }; });
       S.querySelectorAll('[data-ls]').forEach(function (x) { x.onclick = function () { read(); var l = lastSale(sh.sale.lines[+x.dataset.ls].name); if (l) { sh.sale.lines[+x.dataset.ls].price = l.p; if (l.c) sh.sale.cur = l.c; } paint(); }; });
+      S.querySelectorAll('[data-sh]').forEach(function (x) { x.onclick = function () { read(); (x.dataset.sh === 'all' ? u.hint : [u.hint[+x.dataset.sh]]).forEach(function (hh) { if (!sh.exp.some(function (e) { return e.head === hh.head && num(e.amt) === hh.amt; })) sh.exp.push({ head: hh.head, note: hh.note, cur: hh.cur, amt: hh.amt }); }); paint(); }; });
       if ($('sa-add')) $('sa-add').onclick = function () { read(); sh.exp.push({ head: '', note: '', cur: 'EGP', amt: '' }); paint(); var l = S.querySelectorAll('tr[data-e]'); if (l.length) l[l.length - 1].querySelector('[data-k=head]').focus(); };
       S.querySelectorAll('input[name=sam]').forEach(function (r) { r.onchange = function () { read(); sh.sale.mode = r.value; paint(); }; });
       $('sa-sc').onchange = function () { read(); sh.sale.cur = this.value; paint(); };
-      if ($('sa-useinv')) $('sa-useinv').onclick = function () { $('sa-tot').value = num(u.invAmt); refresh(); };
+      if ($('sa-useinv')) $('sa-useinv').onclick = function () { read(); sh.sale.total = num(u.invAmt); sh.sale.cur = u.invCur || sh.sale.cur; paint(); };
       $('sa-sv').onclick = function () { read(); var b = this; b.disabled = true; $('sa-msg').textContent = 'Saving…'; Object.keys(sh.rates).forEach(function (k) { keepRate(k, sh.rates[k]); });
         B.call('saveAspl', { row: u.row, ref: u.ref, month: u.month, inv: u.inv, rates: sh.rates, buy: sh.buy, exp: sh.exp, sale: sh.sale, notes: sh.notes })
           .then(function () { $('ovsas').classList.remove('on'); return load(); }, function (e) { b.disabled = false; $('sa-msg').textContent = e.message || String(e); }); };

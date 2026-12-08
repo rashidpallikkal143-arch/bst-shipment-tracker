@@ -33,6 +33,8 @@
     'invDate', 'dPo', 'dSupPay', 'dFrPay', 'dKsaArr', 'dKsa', 'dGhuArr', 'dGhu', 'dPurchase',
     // reefer check when the purchase is booked
     'temp', 'reefer', 'tempNote',
+    // payments & costs (JSON): Egypt supplier, Al Saih, packing costs, Safaga clearing agent, truck freight (advance + driver cash), Matex (UAE clearing)
+    'finSup', 'finAs', 'finCost', 'finSaf', 'finFr', 'finMx',
     // trucks / containers that share one invoice
     'grp',
     // ferry Egypt -> KSA

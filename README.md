@@ -210,3 +210,20 @@ Fields added: egc, dEgcArr, dEgc, bat, dBatArr, dBat, etaManual, ftEgc/feEgc, ft
 - Summary: containers arrived, cartons / quantity, average transit days, reefer / temperature issues, temperatures not entered. Signature lines for Prepared / Checked / Approved.
 - **Print / PDF** (A4 landscape) or **Excel (CSV)**.
 - Egypt uses the truck's delivered date and the temperature / reefer entered when the purchase is booked. Global containers have new fields in the entry form: **Arrived at warehouse** (defaults to the shipment's warehouse date), **Temp. at arrival (°C)** and **Reefer condition**.
+
+## Egypt: payments & costs on each shipment
+
+Part **5 · Payments & costs** of the Egypt entry form (also opened by **Enter payment** in *Payments due* and **enter / edit ›** in the shipment details) holds everything paid for the shipment:
+
+- **A · Egypt supplier payment**: invoice currency (EGP / USD / EUR / AED) and amount, and every payment with its date, type (*Advance · proforma invoice*, *Advance · documents*, *Balance payment*, *Full payment*), amount and reference. Shared by all trucks on the same invoice.
+- **B · Al Saih payment**: the same, for BST paying Al Saih For Investment & General Supply.
+- **C · Packing & local costs (EGP)**: packing, carton, packing cover / bags, travel allowance, other.
+- **D · Safaga border clearing agent (EGP)**: agent, amount, paid date, receipt.
+- **E · Truck freight**: agreed freight in $; advances to the freight company (EGP with the EGP rate, or $); the balance paid to the driver in AED cash (the $ settled × AED rate, default 3.6725).
+- **F · Matex payment (UAE clearing, AED)**: Matex invoices with amount, paid, dates, due date; entered at purchase booking.
+
+Statuses fill themselves (Advance paid / Part paid / Paid; the supplier and freight status fields become *Completed* with the date when fully paid). The dashboard's **Payments due** shows balances per currency for supplier, truck freight and Al Saih.
+
+The **Matex Payments report** on the Egypt page is built from F on every shipment (no separate entry form any more). Older Matex entries made separately still show as "older entry"; an admin can **Move them into their shipments** (matched by container number), and opening a shipment brings its older entries in.
+
+The Al Saih P&L offers C, D and the freight advance as one-click expenses and uses B's amount as the invoice total; the BST Accounts sheet offers the Al Saih invoice, both parts of the freight and the Matex payments.

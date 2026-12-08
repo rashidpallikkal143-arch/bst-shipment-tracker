@@ -68,7 +68,7 @@
   function supName(s) { s = String(s || '').trim(); if (!s) return ''; return s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s(\/&-])([a-z])/g, function (a, b, c) { return b + c.toUpperCase(); }) : s; }
 
   // several trucks / containers on one invoice: each truck is its own shipment, linked by 'grp'
-  var SHARED = ['supplier', 'inv', 'invDate', 'poNo', 'poId', 'brand', 'origin', 'supPay', 'dSupPay', 'po', 'dPo'];
+  var SHARED = ['supplier', 'inv', 'invDate', 'poNo', 'poId', 'brand', 'origin', 'supPay', 'dSupPay', 'po', 'dPo', 'finSup', 'finAs'];
   var JOURNEY = ['sched', 'etaManual', 'loading', 'actual', 'egc', 'dEgcArr', 'dEgc', 'ferry', 'dFerry', 'ksa', 'dKsaArr', 'dKsa', 'bat', 'dBatArr', 'dBat', 'ghu', 'dGhuArr', 'dGhu', 'wh', 'delivered', 'purchase', 'dPurchase'];
   var MNS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   function monClosed(m) { var p = String(m || '').toUpperCase().split(' '), i = MNS.indexOf(p[0]); return i >= 0 && ((window.E && E.closed) || []).indexOf(p[1] + '-' + ('0' + (i + 1)).slice(-2)) >= 0; }
@@ -139,7 +139,9 @@
     var ftOver = border.filter(function (r) { var f = freeNow(r); return f && f.left != null && f.left < 0; }).length;
     var over = all.filter(function (r) { return typeof isOver === 'function' && isOver(r); }), delS = sc.filter(function (r) { return stg(r) >= K.DEL; });
     var ctnS = 0; sc.forEach(function (r) { ctnS += ctnOf(r); });
-    var supDue = all.filter(function (r) { return r.supPay !== 'Completed' && isLead(r); }), frDue = all.filter(function (r) { return stg(r) >= 1 && r.frPay !== 'Completed'; });
+    var supDue = all.filter(function (r) { return isLead(r) && supI(r).st !== 'Paid' && r.supPay !== 'Completed'; }), frDue = all.filter(function (r) { return stg(r) >= 1 && frI(r).st !== 'Paid' && r.frPay !== 'Completed'; }),
+      asDue = all.filter(function (r) { var a = asI(r); return isLead(r) && a.amt > 0 && a.st !== 'Paid'; });
+    var balTxt = function (l, f) { var m = {}; l.forEach(function (r) { var i = f(r); if (i.bal > 0) m[i.cur] = (m[i.cur] || 0) + i.bal; }); var k = Object.keys(m); return k.length ? k.map(function (c) { return curTxt(c, m[c]); }).join(' + ') : '-'; };
     var sum = function (l, k) { var t = 0; l.forEach(function (r) { t += num(r[k]); }); return t; };
     var fixes = []; all.forEach(function (r) { checks(r).forEach(function (c) { fixes.push({ r: r, c: c }); }); });
     var kpi = function (t, v, sub, cls, act) { return '<div class="egk ' + (cls || '') + '"' + (act ? ' data-egk="' + act + '"' : '') + '><span>' + t + '</span><b>' + v + '</b><em>' + (sub || '') + '</em></div>'; };
@@ -150,8 +152,8 @@
       kpi('At the borders', border.length, (ftOver ? ftOver + ' over free time · ' : '') + 'Egypt ' + cnt(K.EGC) + ' · Duba ' + cnt(K.DUBA) + ' · Al Batha ' + cnt(K.BATHA) + ' · Ghuwaifat ' + cnt(K.GHU), ftOver ? 'r' : 'o', 'L:border') +
       kpi('Overdue', over.length, over.length ? 'past ETA, not delivered' : 'all on time', over.length ? 'r' : 'g', 'L:over') +
       kpi('Delivered', delS.length, scopeLabel(), 'g', 'L:del') + kpi('Cartons', nf(ctnS), 'CTN · ' + scopeLabel(), '', 'L:ctn') +
-      kpi('Supplier payments due', supDue.length, '$ ' + nf(sum(supDue, 'invAmt')) + (supDue.some(function (r) { return !num(r.invAmt); }) ? ' + amounts missing' : ''), supDue.length ? 'o' : 'g', 'L:sup') +
-      kpi('Freight payments due', frDue.length, '$ ' + nf(sum(frDue, 'frAmt')) + (frDue.some(function (r) { return !num(r.frAmt); }) ? ' + amounts missing' : ''), frDue.length ? 'o' : 'g', 'L:fr') + '</div>';
+      kpi('Supplier payments due', supDue.length, balTxt(supDue, supI) + (supDue.some(function (r) { return !supI(r).amt; }) ? ' + amounts missing' : ''), supDue.length ? 'o' : 'g', 'L:sup') +
+      kpi('Freight payments due', frDue.length, balTxt(frDue, function (r) { var f = frI(r); return { cur: 'USD', bal: f.bal }; }) + (frDue.some(function (r) { return !frI(r).usd; }) ? ' + amounts missing' : ''), frDue.length ? 'o' : 'g', 'L:fr') + '</div>';
     // pipeline
     h += '<div class="pn' + cl('board') + '" id="eg-board" data-egp="board"><h3 class="egt" data-egtg="board">' + ar('board') + 'Shipment pipeline <span class="mu">every open shipment, all months · tap a card for details' + (can('egEdit') ? ', use the green button to move it to the next step' : '') + '</span></h3><div class="egpl">' +
       ST.slice(0, K.CLOSED).map(function (s, i) { var l = all.filter(function (r) { return stg(r) === i; }).sort(function (a, b) { return Number(isOver(b)) - Number(isOver(a)) || (stuck(b) || 0) - (stuck(a) || 0); });
@@ -161,12 +163,13 @@
     h += '<div class="grid2"><div class="pn' + cl('drv') + '" id="eg-drv" data-egp="drv"><h3 class="egt" data-egtg="drv">' + ar('drv') + 'Driver updates ' + (dN ? '<span class="egb g">' + dN + ' new</span>' : '') + ' <span class="mu">from the WhatsApp link · <a class="eglnk" data-egx="drefresh">refresh</a></span></h3>' + drvHtml(all) + '</div>' +
       '<div class="pn' + cl('round') + '" id="eg-round" data-egp="round"><h3 class="egt" data-egtg="round">' + ar('round') + 'Morning round · 9:00 UAE <span class="mu">' + (rL.length ? (rL.length - rN) + ' / ' + rL.length + ' asked today' : '') + '</span></h3>' + roundHtml() + '</div></div>';
     // payments + transit
-    var payRow = function (r, kind) { var amt = kind === 'sup' ? r.invAmt : r.frAmt, st2 = kind === 'sup' ? r.supPay : r.frPay;
-      return '<tr><td><a data-ei="' + r._i + '"><b>' + esc(ref(r)) + '</b></a><div class="mu">' + esc(r.month) + ' · INV ' + esc(r.inv || '-') + (kind === 'sup' && groupOf(r).length > 1 ? ' · ' + groupOf(r).length + ' trucks' : '') + '</div></td><td>' + esc(kind === 'sup' ? supName(r.supplier) || '-' : r.vehicle || '-') + '</td><td>' + esc(st2 || 'Unpaid') + '</td><td class="n">' + (num(amt) ? '$ ' + nf(amt) : '<span class="late">missing</span>') + '</td><td>' +
-        (can('egEdit') ? '<button type="button" class="sm" data-egx="paid" data-k="' + kind + '" data-i="' + r._i + '">Mark paid</button>' : '') + '</td></tr>'; };
-    var payT = function (l, kind) { return l.length ? '<div class="tw"><table class="egtb egpay"><thead><tr><th>Shipment</th><th>' + (kind === 'sup' ? 'Supplier' : 'Truck') + '</th><th>Status</th><th class="n">Amount</th><th></th></tr></thead><tbody>' + l.map(function (r) { return payRow(r, kind); }).join('') +
-      '</tbody><tfoot><tr><td colspan="3"><b>Total</b></td><td class="n"><b>$ ' + nf(sum(l, kind === 'sup' ? 'invAmt' : 'frAmt')) + '</b></td><td></td></tr></tfoot></table></div>' : '<div class="mu">All paid.</div>'; };
-    h += '<div class="grid2"><div class="pn' + cl('pay') + '" id="eg-pay" data-egp="pay"><h3 class="egt" data-egtg="pay">' + ar('pay') + 'Payments due</h3><div class="egsub' + cl('paysup') + '" data-egp="paysup"><b class="egst" data-egtg="paysup">' + ar('paysup') + 'Supplier payments (' + supDue.length + ')</b>' + payT(supDue, 'sup') + '</div><div class="egsub' + cl('payfr') + '" data-egp="payfr"><b class="egst" data-egtg="payfr">' + ar('payfr') + 'Truck freight payments (' + frDue.length + ')</b>' + payT(frDue, 'fr') + '</div>' + '</div>';
+    var infoK = function (r, kind) { if (kind === 'fr') { var f = frI(r); return { cur: 'USD', amt: f.usd, paid: f.paid, bal: f.bal, st: f.st, adv: f.advU }; } return kind === 'as' ? asI(r) : supI(r); };
+    var payRow = function (r, kind) { var i = infoK(r, kind);
+      return '<tr><td><a data-ei="' + r._i + '"><b>' + esc(ref(r)) + '</b></a><div class="mu">' + esc(r.month) + ' · INV ' + esc(r.inv || '-') + (kind !== 'fr' && groupOf(r).length > 1 ? ' · ' + groupOf(r).length + ' trucks' : '') + '</div></td><td>' + esc(kind === 'sup' ? supName(r.supplier) || '-' : kind === 'as' ? 'Al Saih' : r.vehicle || '-') + '</td><td>' + stChip(i.st) + '</td><td class="n">' + (i.amt ? curTxt(i.cur, i.amt) + (i.paid ? '<div class="mu">paid ' + curTxt(i.cur, i.paid) + '</div>' : '') : '<span class="late">missing</span>') + '</td><td class="n"><b>' + (i.amt ? curTxt(i.cur, i.bal) : '-') + '</b></td><td>' +
+        (can('egEdit') ? '<button type="button" class="sm" data-egx="paid" data-k="' + kind + '" data-i="' + r._i + '">Enter payment</button>' : '') + '</td></tr>'; };
+    var payT = function (l, kind) { return l.length ? '<div class="tw"><table class="egtb egpay"><thead><tr><th>Shipment</th><th>' + (kind === 'sup' ? 'Supplier' : kind === 'as' ? 'To' : 'Truck') + '</th><th>Status</th><th class="n">Amount</th><th class="n">Balance</th><th></th></tr></thead><tbody>' + l.map(function (r) { return payRow(r, kind); }).join('') +
+      '</tbody><tfoot><tr><td colspan="4"><b>Balance due</b></td><td class="n"><b>' + balTxt(l, function (r) { return infoK(r, kind); }) + '</b></td><td></td></tr></tfoot></table></div>' : '<div class="mu">All paid.</div>'; };
+    h += '<div class="grid2"><div class="pn' + cl('pay') + '" id="eg-pay" data-egp="pay"><h3 class="egt" data-egtg="pay">' + ar('pay') + 'Payments due</h3><div class="egsub' + cl('paysup') + '" data-egp="paysup"><b class="egst" data-egtg="paysup">' + ar('paysup') + 'Supplier payments (' + supDue.length + ')</b>' + payT(supDue, 'sup') + '</div><div class="egsub' + cl('payfr') + '" data-egp="payfr"><b class="egst" data-egtg="payfr">' + ar('payfr') + 'Truck freight payments (' + frDue.length + ')</b>' + payT(frDue, 'fr') + '</div><div class="egsub' + cl('payas') + '" data-egp="payas"><b class="egst" data-egtg="payas">' + ar('payas') + 'Al Saih payments (' + asDue.length + ')</b>' + payT(asDue, 'as') + '</div>' + '</div>';
     h += '<div class="pn' + cl('transit') + '" data-egp="transit"><h3 class="egt" data-egtg="transit">' + ar('transit') + 'Transit times <span class="mu">average days · ' + esc(scopeLabel()) + '</span></h3>' + transitHtml(sc) + '</div></div>';
     // needs fixing + suppliers
     var fixL = fixes.filter(function (f) { return inScope(f.r) || stg(f.r) <= K.DEL; });
@@ -230,17 +233,18 @@
       over: { t: 'Overdue', sub: 'past ETA, not delivered', l: S(function (r) { return typeof isOver === 'function' && isOver(r); }) },
       del: { t: 'Delivered', sub: scopeLabel(), l: S(function (r) { return inScope(r) && stg(r) >= K.DEL; }) },
       ctn: { t: 'All shipments', sub: scopeLabel(), l: S(inScope) },
-      sup: { t: 'Supplier payments due', sub: 'one line per invoice', pay: 'sup', l: S(function (r) { return r.supPay !== 'Completed' && isLead(r); }) },
-      fr: { t: 'Truck freight payments due', sub: 'dispatched trucks', pay: 'fr', l: S(function (r) { return stg(r) >= 1 && r.frPay !== 'Completed'; }) } }[k]; }
+      sup: { t: 'Supplier payments due', sub: 'one line per invoice', pay: 'sup', l: S(function (r) { return isLead(r) && supI(r).st !== 'Paid' && r.supPay !== 'Completed'; }) },
+      fr: { t: 'Truck freight payments due', sub: 'dispatched trucks', pay: 'fr', l: S(function (r) { return stg(r) >= 1 && frI(r).st !== 'Paid' && r.frPay !== 'Completed'; }) } }[k]; }
   function listOpen(k) {
     var d = listDef(k); if (!d) return; var o = $('eglist'); if (!o) { o = document.createElement('div'); o.id = 'eglist'; document.body.appendChild(o); }
     var rows = d.l.slice().sort(function (a, b) { return Number(isOver(b)) - Number(isOver(a)) || (stuck(b) || 0) - (stuck(a) || 0) || String(a.sched || '').localeCompare(String(b.sched || '')); });
-    var ctn = 0, amt = 0; rows.forEach(function (r) { ctn += ctnOf(r); amt += num(d.pay === 'fr' ? r.frAmt : r.invAmt); });
-    o.innerHTML = '<div class="egl-b"><div class="egl-h"><div><b>' + esc(d.t) + '</b> <span class="egl-n">' + rows.length + '</span><div class="mu">' + esc(d.sub) + ' · ' + nf(ctn) + ' CTN' + (d.pay ? ' · $ ' + nf(amt) : '') + ' · tap a shipment for full details</div></div><button type="button" data-egl="x">Close</button></div>' +
+    var ctn = 0, amt = 0, pi = function (r) { if (d.pay === 'fr') { var f = frI(r); return { cur: 'USD', amt: f.usd, bal: f.bal, st: f.st }; } return supI(r); }; rows.forEach(function (r) { ctn += ctnOf(r); });
+    var bm = {}; rows.forEach(function (r) { var i = pi(r); if (i.bal > 0) bm[i.cur] = (bm[i.cur] || 0) + i.bal; }); var amtT = Object.keys(bm).map(function (c) { return curTxt(c, bm[c]); }).join(' + ') || '-';
+    o.innerHTML = '<div class="egl-b"><div class="egl-h"><div><b>' + esc(d.t) + '</b> <span class="egl-n">' + rows.length + '</span><div class="mu">' + esc(d.sub) + ' · ' + nf(ctn) + ' CTN' + (d.pay ? ' · balance ' + amtT : '') + ' · tap a shipment for full details</div></div><button type="button" data-egl="x">Close</button></div>' +
       (rows.length > 6 ? '<input class="egl-q" placeholder="Filter: container, truck, supplier, product, invoice…">' : '') + '<div class="egl-l">' +
       (rows.length ? rows.map(function (r) { var s = stg(r), its = itemsOf(r), sd = stuck(r), late = isOver(r), tn = truckNo(r);
         var when = s === 0 ? (r.sched ? 'ETD ' + dshow(r.sched) : 'No ETD') : s >= K.DEL ? (r.delivered ? 'Delivered ' + dshow(r.delivered) : 'Delivered') : (ST[s].d && r[ST[s].d] ? 'Since ' + dshow(r[ST[s].d]) + (sd != null ? ' · ' + sd + ' d' : '') : '');
-        var right = d.pay ? '<b>' + (num(d.pay === 'fr' ? r.frAmt : r.invAmt) ? '$ ' + nf(d.pay === 'fr' ? r.frAmt : r.invAmt) : '<span class="late">amount missing</span>') + '</b><span class="mu">' + esc((d.pay === 'fr' ? r.frPay : r.supPay) || 'Unpaid') + '</span>'
+        var pv = d.pay ? pi(r) : null, right = d.pay ? '<b>' + (pv.amt ? curTxt(pv.cur, pv.bal) + ' due' : '<span class="late">amount missing</span>') + '</b><span class="mu">' + esc(pv.st) + (pv.amt ? ' · of ' + curTxt(pv.cur, pv.amt) : '') + '</span>'
           : '<b>' + nf(ctnOf(r)) + ' CTN</b><span class="mu">' + esc(ST[s].s) + '</span>';
         return '<button type="button" class="egl-r' + (late ? ' late' : '') + '" data-eli="' + r._i + '" data-q="' + esc([r.container, r.vehicle, r.driver, r.supplier, r.inv, r.items, r.month, '#' + r.sr].join(' ').toLowerCase()) + '">' +
           '<span class="egl-a"><b>' + esc(ref(r)) + '</b>' + (r.container && r.vehicle ? ' <span class="mu">' + esc(r.vehicle) + '</span>' : '') + (tn ? ' <span class="egb g">Truck ' + tn + '</span>' : '') + '<span class="mu">' + esc(r.month) + ' · #' + esc(r.sr) + (r.inv ? ' · INV ' + esc(r.inv) : '') + '</span></span>' +
@@ -292,8 +296,115 @@
       if (kind === 'sup' && groupOf(r).length > 1) return gsr({ month: r.month, v: v, row: r.row, orig: { sr: r.sr, container: r.container, inv: r.inv } }).then(function () { return syncShared(groupOf(r).filter(function (x) { return x.row !== r.row; }), { supPay: 'Completed', dSupPay: d }); }).then(function () { loadEg(); });
       return save(r, v); }); }
 
+  // ------------------------------------------------------------------ payments & costs per shipment (stored as JSON on the shipment)
+  // finSup: Egypt supplier  {cur, amt, pays:[{d, type, amt, ref, note}]}     finAs: Al Saih (our company) {same}
+  // finCost: {packing, carton, cover, travel, other, otherNote} EGP          finSaf: Safaga clearing agent {agent, amt, d, ref, note} EGP
+  // finFr: {usd, adv:[{d, cur, amt, rate, ref}], cash:[{d, usd, rate, aed, by}]}   (advance to the freight company + balance in AED cash to the driver)
+  // finMx: [{inv, invDate, desc, amount, paid, payDate, mode, ref, due}] Matex (UAE clearing) in AED
+  var PTYPES = ['Advance · proforma invoice', 'Advance · documents', 'Balance payment', 'Full payment'];
+  var COSTK = [['packing', 'Packing cost'], ['carton', 'Carton cost'], ['cover', 'Packing cover / bags'], ['travel', 'Travel allowance'], ['other', 'Other']];
+  var FX_AED = 3.6725;
+  function finOf(r, k) { var v = r && r[k]; if (!v) return null; if (typeof v === 'object') return v; try { return JSON.parse(v); } catch (e) { return null; } }
+  function payI(f) { f = f || {}; var amt = num(f.amt), paid = 0, adv = 0, last = ''; (f.pays || []).forEach(function (p) { var a = num(p.amt); paid += a; if (/^Advance/.test(p.type || '')) adv += a; if ((p.d || '') > last) last = p.d; });
+    return { cur: f.cur || 'USD', amt: amt, paid: paid, adv: adv, bal: amt - paid, last: last, n: (f.pays || []).length, st: amt && paid >= amt - 0.005 ? 'Paid' : paid > 0 ? (adv >= paid ? 'Advance paid' : 'Part paid') : 'Unpaid' }; }
+  function supI(r) { var f = finOf(r, 'finSup'); if (f) return payI(f); var a = amtOf(r), done = r.supPay === 'Completed';
+    return { cur: 'USD', amt: a, paid: done ? a : 0, adv: 0, bal: done ? 0 : a, last: r.dSupPay || '', n: 0, st: done ? 'Paid' : 'Unpaid' }; }
+  function asI(r) { return payI(finOf(r, 'finAs')); }
+  function frI(r) { var f = finOf(r, 'finFr'), usd = num(f && f.usd) || num(r.frAmt), advU = 0, advE = 0, cashU = 0, cashA = 0, last = '';
+    ((f && f.adv) || []).forEach(function (a) { var v = num(a.amt); if (a.cur === 'EGP') { advE += v; advU += num(a.rate) ? v / num(a.rate) : 0; } else advU += v; if ((a.d || '') > last) last = a.d; });
+    ((f && f.cash) || []).forEach(function (c) { cashU += num(c.usd); cashA += num(c.aed); if ((c.d || '') > last) last = c.d; });
+    var paid = advU + cashU; if (!f && r.frPay === 'Completed') paid = usd;
+    return { usd: usd, advU: advU, advE: advE, cashU: cashU, cashA: cashA, paid: paid, bal: usd - paid, last: last || r.dFrPay || '', st: usd && paid >= usd - 0.5 ? 'Paid' : paid > 0 ? 'Part paid' : (r.frPay === 'Completed' ? 'Paid' : 'Unpaid') }; }
+  function costI(r) { var f = finOf(r, 'finCost') || {}; return COSTK.reduce(function (a, k) { return a + num(f[k[0]]); }, 0); }
+  function mxL(r) { return finOf(r, 'finMx') || []; }
+  var curTxt = function (c, v) { return (c === 'USD' ? '$ ' : (c || '') + ' ') + nf(Math.round(v * 100) / 100); };
+  var stChip = function (st) { return '<span class="egb ' + (st === 'Paid' ? 'g' : st === 'Unpaid' ? 'r' : 'o') + '">' + esc(st) + '</span>'; };
+  window.EGFIN = { finOf: finOf, sup: supI, as: asI, fr: frI, cost: costI, mx: mxL, COSTK: COSTK, open: function (r) { if (r) openForm(r, null, 'pay'); } };
+
+  function finSummary(r) {
+    var sp = supI(r), ap = asI(r), f = frI(r), c = finOf(r, 'finCost') || {}, ct = costI(r), sf = finOf(r, 'finSaf') || {}, mx = mxL(r), ma = 0, mp = 0; mx.forEach(function (x) { ma += num(x.amount); mp += num(x.paid); });
+    var line = function (l, v) { return '<div class="li"><span>' + l + '</span><span>' + v + '</span></div>'; };
+    var pays = function (i, f0) { var l = ((f0 && f0.pays) || []).map(function (p) { return esc(dshow(p.d) || '-') + ' · ' + esc(p.type) + ' ' + curTxt(i.cur, num(p.amt)) + (p.ref ? ' (' + esc(p.ref) + ')' : ''); }); return l.length ? '<div class="mu" style="margin:-2px 0 4px 10px">' + l.join('<br>') + '</div>' : ''; };
+    return '<div style="margin-top:12px"><b>Payments & costs</b>' + (can('egEdit') ? ' <a class="eglnk" data-fgo="1">enter / edit ›</a>' : '') +
+      line('Egypt supplier', (sp.amt ? curTxt(sp.cur, sp.amt) + ' · paid ' + curTxt(sp.cur, sp.paid) + ' ' : '') + stChip(sp.st)) + pays(sp, finOf(r, 'finSup')) +
+      (ap.amt || ap.n ? line('Al Saih', curTxt(ap.cur, ap.amt) + ' · paid ' + curTxt(ap.cur, ap.paid) + ' ' + stChip(ap.st)) + pays(ap, finOf(r, 'finAs')) : '') +
+      (ct ? line('Packing & local costs', 'EGP ' + nf(ct) + ' <span class="mu">(' + COSTK.filter(function (k) { return num(c[k[0]]); }).map(function (k) { return k[1].toLowerCase() + ' ' + nf(num(c[k[0]])); }).join(', ') + ')</span>') : '') +
+      (sf.amt ? line('Safaga clearing agent', 'EGP ' + nf(num(sf.amt)) + (sf.agent ? ' · ' + esc(sf.agent) : '') + ' ' + stChip(sf.d ? 'Paid' : 'Unpaid')) : '') +
+      (f.usd || f.paid ? line('Truck freight', '$ ' + nf(f.usd) + ' · advance $ ' + nf(Math.round(f.advU)) + (f.advE ? ' (EGP ' + nf(f.advE) + ')' : '') + ' · driver cash AED ' + nf(f.cashA) + ' ($ ' + nf(f.cashU) + ') · balance $ ' + nf(Math.round(f.bal * 100) / 100) + ' ' + stChip(f.st)) : '') +
+      (mx.length ? line('Matex (UAE clearing)', 'AED ' + nf(ma) + ' · paid ' + nf(mp) + ' ' + stChip(ma && mp >= ma ? 'Paid' : mp ? 'Part paid' : 'Unpaid')) : '') + '</div>'; }
+  // the form part "Payments & costs": M holds the six blocks while the form is open
+  function finForm(fm, o0, isNewRec) {
+    var o = Object.assign({}, o0 || {});
+    var M = { sup: finOf(o, 'finSup'), as: finOf(o, 'finAs'), cost: finOf(o, 'finCost') || {}, saf: finOf(o, 'finSaf') || {}, fr: finOf(o, 'finFr'), mx: finOf(o, 'finMx') || [] };
+    if (!M.sup) { var a0 = o.row ? amtOf(o) : num(o.invAmt); M.sup = { cur: 'USD', amt: a0 || '', pays: o.supPay === 'Completed' && a0 ? [{ d: o.dSupPay || '', type: 'Full payment', amt: a0, ref: '', note: 'from the old status' }] : [] }; }
+    if (!M.as) M.as = { cur: 'USD', amt: '', pays: [] };
+    if (!M.fr) M.fr = { usd: o.frAmt || '', adv: [], cash: [] }; M.fr.adv = M.fr.adv || []; M.fr.cash = M.fr.cash || [];
+    // old Matex entries of this container (entered separately before) are brought in, so they now live on the shipment
+    var cn = String(o.container || '').trim().toUpperCase(), legacy = cn && window.MXD ? MXD.filter(function (x) { return String(x.container || '').trim().toUpperCase() === cn && x.status !== 'Moved to shipment'; }) : [];
+    if (!finOf(o, 'finMx') && legacy.length) M.mx = legacy.map(function (x) { return { inv: x.inv, invDate: x.invDate, desc: x.desc, amount: x.amount, paid: x.paid, payDate: x.payDate, mode: x.mode, ref: x.ref, due: x.due, from: x.id }; });
+    var box = fm.querySelector('#egfin'), Q = function (k) { return fm.querySelector('[data-e="' + k + '"]'); };
+    var inp = function (path, v, t, ph, w) { return '<input data-fp="' + path + '"' + (t === 'date' ? ' type="date"' : t === 'n' ? ' inputmode="decimal" autocomplete="off"' : '') + ' value="' + esc(v == null ? '' : v) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + (w ? ' style="width:' + w + '"' : '') + '>'; };
+    var selc = function (path, v, list) { return '<select data-fp="' + path + '">' + list.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>'; };
+    var tbl = function (heads, rows, add, addTxt) { return '<div class="tw"><table class="egtb egfin-t"><thead><tr>' + heads.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '<th></th></tr></thead><tbody>' + (rows || '<tr><td colspan="' + (heads.length + 1) + '" class="mu">None yet</td></tr>') + '</tbody></table></div><button type="button" class="sm" data-fadd="' + add + '">+ ' + addTxt + '</button>'; };
+    var del = function (path) { return '<td><button type="button" class="egfx" data-fdel="' + path + '" title="Remove">×</button></td>'; };
+    function payBlock(k, title, sub) { var f = M[k];
+      return '<div class="egfin-b"><div class="egfin-h"><b>' + title + '</b><span class="mu">' + sub + '</span><span data-ft="' + k + '"></span></div><div class="g">' +
+        '<label>Invoice currency' + selc(k + '.cur', f.cur || 'USD', ['USD', 'EGP', 'EUR', 'AED']) + '</label><label>Invoice amount' + inp(k + '.amt', f.amt, 'n') + '</label>' + (k === 'sup' ? '<label>Status (auto)' + '<select data-e="supPay">' + (typeof egOpt === 'function' ? egOpt('supPay', o.supPay || '') : '') + '</select></label><label>Fully paid on (auto)<input type="date" data-e="dSupPay" value="' + esc(o.dSupPay || '') + '"></label>' : '') + '</div>' +
+        tbl(['Date', 'Type', 'Amount (' + esc(f.cur || 'USD') + ')', 'Proforma / document / transfer ref.', 'Note'], (f.pays || []).map(function (p, i) { var b = k + '.pays.' + i + '.';
+          return '<tr><td>' + inp(b + 'd', p.d, 'date') + '</td><td>' + selc(b + 'type', p.type || PTYPES[0], PTYPES) + '</td><td>' + inp(b + 'amt', p.amt, 'n') + '</td><td>' + inp(b + 'ref', p.ref, '', 'e.g. PI-2211 / B/L copy') + '</td><td>' + inp(b + 'note', p.note) + '</td>' + del(k + '.pays.' + i) + '</tr>'; }).join(''), k + '.pays', 'Add payment / advance') + '</div>'; }
+    function paint() {
+      ['supPay', 'dSupPay', 'frPay', 'dFrPay'].forEach(function (k) { var e = Q(k); if (e) o[k] = e.value; });
+      box.innerHTML = payBlock('sup', 'A · Egypt supplier payment', 'local supplier · advances against proforma invoice or documents') + payBlock('as', 'B · Al Saih payment', 'BST pays Al Saih For Investment & General Supply') +
+        '<div class="egfin-b"><div class="egfin-h"><b>C · Packing & local costs (EGP)</b><span class="mu">for the shipment P&amp;L</span><span data-ft="cost"></span></div><div class="g">' +
+          COSTK.map(function (c) { return '<label>' + c[1] + ' (EGP)' + inp('cost.' + c[0], M.cost[c[0]], 'n') + '</label>'; }).join('') + '<label>Other: what' + inp('cost.otherNote', M.cost.otherNote) + '</label></div></div>' +
+        '<div class="egfin-b"><div class="egfin-h"><b>D · Safaga border clearing agent (EGP)</b><span class="mu">Egypt export clearance for this container</span><span data-ft="saf"></span></div><div class="g">' +
+          '<label>Clearing agent' + inp('saf.agent', M.saf.agent, '', '', '') + '</label><label>Amount (EGP)' + inp('saf.amt', M.saf.amt, 'n') + '</label><label>Paid on' + inp('saf.d', M.saf.d, 'date') + '</label><label>Receipt / ref.' + inp('saf.ref', M.saf.ref) + '</label><label>Note' + inp('saf.note', M.saf.note) + '</label></div></div>' +
+        '<div class="egfin-b"><div class="egfin-h"><b>E · Truck freight</b><span class="mu">advance to the freight company (EGP or $) + balance in AED cash to the driver</span><span data-ft="fr"></span></div><div class="g">' +
+          '<label>Agreed freight ($)' + inp('fr.usd', M.fr.usd, 'n') + '</label><label>Status (auto)<select data-e="frPay">' + (typeof egOpt === 'function' ? egOpt('frPay', o.frPay || '') : '') + '</select></label><label>Fully paid on (auto)<input type="date" data-e="dFrPay" value="' + esc(o.dFrPay || '') + '"></label></div>' +
+          '<div class="egfin-s">1 · Advance to the freight company</div>' + tbl(['Date', 'Currency', 'Amount', 'EGP for 1 $', 'Transfer ref.'], M.fr.adv.map(function (a, i) { var b = 'fr.adv.' + i + '.';
+            return '<tr><td>' + inp(b + 'd', a.d, 'date') + '</td><td>' + selc(b + 'cur', a.cur || 'USD', ['USD', 'EGP']) + '</td><td>' + inp(b + 'amt', a.amt, 'n') + '</td><td>' + (a.cur === 'EGP' ? inp(b + 'rate', a.rate, 'n', 'e.g. 48.5') : '<span class="mu">-</span>') + '</td><td>' + inp(b + 'ref', a.ref) + '</td>' + del('fr.adv.' + i) + '</tr>'; }).join(''), 'fr.adv', 'Add advance') +
+          '<div class="egfin-s">2 · Balance paid to the driver in cash (AED)</div>' + tbl(['Date', 'Balance settled ($)', 'AED for 1 $', 'Cash paid (AED)', 'Paid to / by'], M.fr.cash.map(function (c, i) { var b = 'fr.cash.' + i + '.';
+            return '<tr><td>' + inp(b + 'd', c.d, 'date') + '</td><td>' + inp(b + 'usd', c.usd, 'n') + '</td><td>' + inp(b + 'rate', c.rate || FX_AED, 'n') + '</td><td>' + inp(b + 'aed', c.aed, 'n') + '</td><td>' + inp(b + 'by', c.by, '', 'driver name / paid by') + '</td>' + del('fr.cash.' + i) + '</tr>'; }).join(''), 'fr.cash', 'Add cash payment') + '</div>' +
+        '<div class="egfin-b"><div class="egfin-h"><b>F · Matex payment (UAE clearing, AED)</b><span class="mu">enter at purchase booking · the Matex report is built from these</span><span data-ft="mx"></span></div>' +
+          tbl(['Matex invoice', 'Invoice date', 'Charge', 'Amount (AED)', 'Paid (AED)', 'Paid on', 'Mode / ref.', 'Due date'], M.mx.map(function (x, i) { var b = 'mx.' + i + '.';
+            return '<tr><td>' + inp(b + 'inv', x.inv) + '</td><td>' + inp(b + 'invDate', x.invDate, 'date') + '</td><td>' + inp(b + 'desc', x.desc, '', 'Clearing, handling…') + '</td><td>' + inp(b + 'amount', x.amount, 'n') + '</td><td>' + inp(b + 'paid', x.paid, 'n') + '</td><td>' + inp(b + 'payDate', x.payDate, 'date') + '</td><td>' + inp(b + 'mode', x.mode, '', 'Bank / cheque…') + '</td><td>' + inp(b + 'due', x.due, 'date') + '</td>' + del('mx.' + i) + '</tr>'; }).join(''), 'mx', 'Add Matex invoice') +
+          (legacy.length && !finOf(o, 'finMx') ? '<div class="mu">' + legacy.length + ' Matex entr' + (legacy.length > 1 ? 'ies' : 'y') + ' entered earlier for container ' + esc(cn) + ' were brought in here; saving keeps them on this shipment.</div>' : '') + '</div>';
+      sync();
+    }
+    var getP = function (path) { var p = path.split('.'), o2 = M; for (var i = 0; i < p.length - 1; i++) o2 = o2[p[i]]; return { o: o2, k: p[p.length - 1] }; };
+    var empty = function (x) { return JSON.stringify(x, function (k, v) { return v === '' ? undefined : v; }) === JSON.stringify({}) || (Array.isArray(x) && !x.length); };
+    function sync() {
+      var s = payI(M.sup), a = payI(M.as), fr = frI({ finFr: M.fr, frAmt: M.fr.usd }), ct = costI({ finCost: M.cost }), mx = M.mx.reduce(function (z, x) { z.a += num(x.amount); z.p += num(x.paid); return z; }, { a: 0, p: 0 });
+      var ft = function (k, h) { var e = box.querySelector('[data-ft="' + k + '"]'); if (e) e.innerHTML = h; };
+      ft('sup', stChip(s.st) + ' paid ' + curTxt(s.cur, s.paid) + (s.amt ? ' · balance <b>' + curTxt(s.cur, s.bal) + '</b>' : ''));
+      ft('as', stChip(a.st) + ' paid ' + curTxt(a.cur, a.paid) + (a.amt ? ' · balance <b>' + curTxt(a.cur, a.bal) + '</b>' : ''));
+      ft('cost', 'Total <b>EGP ' + nf(ct) + '</b>'); ft('saf', M.saf.amt ? (M.saf.d ? stChip('Paid') : stChip('Unpaid')) + ' EGP ' + nf(num(M.saf.amt)) : '');
+      ft('fr', stChip(fr.st) + ' advance $ ' + nf(Math.round(fr.advU)) + (fr.advE ? ' (EGP ' + nf(fr.advE) + ')' : '') + ' + driver cash $ ' + nf(fr.cashU) + ' (AED ' + nf(fr.cashA) + ')' + (fr.usd ? ' · balance <b>$ ' + nf(Math.round(fr.bal * 100) / 100) + '</b>' : ''));
+      ft('mx', mx.a ? 'AED ' + nf(mx.a) + ' · paid ' + nf(mx.p) + (mx.a - mx.p > 0 ? ' · <b>due ' + nf(mx.a - mx.p) + '</b>' : ' ' + stChip('Paid')) : '');
+      var set = function (k, v) { var e = Q(k); if (e) e.value = v; };
+      set('finSup', empty({ amt: M.sup.amt, pays: M.sup.pays }) ? '' : JSON.stringify(M.sup)); set('finAs', empty({ amt: M.as.amt, pays: M.as.pays }) ? '' : JSON.stringify(M.as));
+      set('finCost', empty(M.cost) ? '' : JSON.stringify(M.cost)); set('finSaf', empty(M.saf) ? '' : JSON.stringify(M.saf));
+      set('finFr', empty({ usd: M.fr.usd }) && !M.fr.adv.length && !M.fr.cash.length ? '' : JSON.stringify(M.fr)); set('finMx', M.mx.length ? JSON.stringify(M.mx) : '');
+      // keep the older summary fields right, so the dashboard, lists and reports agree
+      set('invAmt', M.sup.cur === 'USD' ? M.sup.amt || '' : ''); set('frAmt', M.fr.usd || '');
+      var st = function (k, dk, i) { var e = Q(k), d = Q(dk); if (!e) return; if (i.st === 'Paid') { e.value = 'Completed'; if (d && !d.value) d.value = i.last || today(); } else if (i.paid > 0 && (e.value === 'Unpaid' || !e.value)) e.value = 'Initiated'; };
+      st('supPay', 'dSupPay', s); st('frPay', 'dFrPay', fr);
+    }
+    box.addEventListener('input', function (e) { var t = e.target; if (!t.dataset.fp) return; var g = getP(t.dataset.fp); g.o[g.k] = t.value;
+      var m = /^fr\.cash\.(\d+)\.(usd|rate)$/.exec(t.dataset.fp); if (m) { var c = M.fr.cash[+m[1]], v = num(c.usd) * (num(c.rate) || FX_AED); c.aed = v ? Math.round(v * 100) / 100 : ''; var ae = box.querySelector('[data-fp="fr.cash.' + m[1] + '.aed"]'); if (ae) ae.value = c.aed; }
+      sync(); });
+    box.addEventListener('change', function (e) { var t = e.target; if (t.dataset.fp && t.tagName === 'SELECT') { var g = getP(t.dataset.fp); g.o[g.k] = t.value; paint(); } });
+    box.addEventListener('click', function (e) { var b = e.target.closest('[data-fadd],[data-fdel]'); if (!b) return;
+      if (b.dataset.fadd) { var g = getP(b.dataset.fadd + '.x'), l = g.o, k = b.dataset.fadd; if (!Array.isArray(l)) return;
+        l.push(k === 'mx' ? { inv: '', invDate: '', desc: '', amount: '', paid: '', payDate: '', mode: '', ref: '', due: '' } : k === 'fr.adv' ? { d: today(), cur: 'USD', amt: '', rate: '', ref: '' } : k === 'fr.cash' ? { d: today(), usd: '', rate: FX_AED, aed: '', by: o.driver || '' } : { d: today(), type: (getP(k + '.x').o.length ? 'Balance payment' : PTYPES[0]), amt: '', ref: '', note: '' });
+        paint(); return; }
+      var p = b.dataset.fdel.split('.'), i = +p.pop(), arr = getP(p.join('.') + '.x').o; arr.splice(i, 1); paint(); });
+    paint();
+    return M;
+  }
+
   // ------------------------------------------------------------------ entry form
-  var SEC = [['order', '1 · Order & invoice'], ['items', '2 · Products'], ['truck', '3 · Trucks & containers'], ['trip', '4 · Journey & dates'], ['pay', '5 · Payments & notes']];
+  var SEC = [['order', '1 · Order & invoice'], ['items', '2 · Products'], ['truck', '3 · Trucks & containers'], ['trip', '4 · Journey & dates'], ['pay', '5 · Payments & costs']];
   var STATUSROWS = [['Supplier PO', 'po', [['dPo', 'PO date']]], ['Loading & dispatch', 'loading', [['actual', 'ATD (dispatched)']]],
     ['Egypt customs · Safaga', 'egc', [['dEgcArr', 'Arrived'], ['dEgc', 'Cleared']], 'egc'], ['Ferry Safaga → Duba', 'ferry', [['dFerry', 'Ferry departed']]],
     ['KSA entry border · Duba', 'ksa', [['dKsaArr', 'Arrived'], ['dKsa', 'Cleared']], 'ksa'], ['KSA exit border · Al Batha', 'bat', [['dBatArr', 'Arrived'], ['dBat', 'Cleared']], 'bat'],
@@ -315,11 +426,11 @@
       '<div class="egf-nav">' + SEC.map(function (x) { return '<button type="button" data-egs="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<div class="egf-sec" id="egs-order"><h3>Order & invoice</h3><div class="g"><label>Month<select id="ef-m"' + (r ? ' disabled' : '') + '>' + E.months.filter(function (m) { return r || m === cur || !monClosed(m); }).map(function (m) { return '<option' + (m === cur ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></label>' +
       inp('sr', 'Order no.', 'number', ' placeholder="auto"') + inp('supplier', 'Supplier (Egypt)', '', ' list="egf-sup" placeholder="e.g. Wega Foods"') + inp('inv', 'Invoice no.', '', ' placeholder="needed at purchase booking"') + inp('invDate', 'Invoice date', 'date') +
-      inp('poNo', 'PO / schedule no.') + '<input type="hidden" data-e="poId" value="' + esc(val('poId')) + '">' + inp('brand', 'Brand') + inp('origin', 'Origin') + inp('sched', 'ETD (planned dispatch)', 'date') + inp('invAmt', 'Invoice amount to supplier ($)', 'number') + '</div>' +
+      inp('poNo', 'PO / schedule no.') + '<input type="hidden" data-e="poId" value="' + esc(val('poId')) + '">' + inp('brand', 'Brand') + inp('origin', 'Origin') + inp('sched', 'ETD (planned dispatch)', 'date') + '<input type="hidden" data-e="invAmt" value="' + esc(val('invAmt')) + '"></div>' +
       '<datalist id="egf-sup">' + Object.keys(sups).sort().map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist></div>' +
       '<div class="egf-sec" id="egs-items"><h3><span id="egx-p1">Products</span> <button id="eai" type="button">+ Add product</button></h3><div id="eits"></div><div class="g" style="margin-top:10px">' + inp('ctn', 'Total CTN (auto)', 'number') + inp('pallets', 'Total pallets (auto)', 'number') + '</div></div>' +
       '<div class="egf-sec" id="egs-truck"><h3><span id="egx-t1">Truck & container</span></h3><input type="hidden" data-e="grp" value="' + esc(val('grp')) + '"><div class="g">' + inp('vehicle', 'Truck plate no.', '', ' placeholder="e.g. 1481"') + '<label>Container no.<input data-e="container" value="' + esc(val('container')) + '" placeholder="e.g. 8253"></label>' +
-      inp('driver', 'Driver name') + inp('mobile', 'Driver mobile (+20…, for WhatsApp)') + inp('frAmt', 'Freight amount ($)', 'number') + '</div>' +
+      inp('driver', 'Driver name') + inp('mobile', 'Driver mobile (+20…, for WhatsApp)') + '<input type="hidden" data-e="frAmt" value="' + esc(val('frAmt')) + '"></div>' +
       '<div id="egx-sibs"></div><div id="egx-list"></div><button type="button" class="egx-add" id="egx-add">+ Add another truck / container on this invoice</button></div>' +
       '<div class="egf-sec" id="egs-trip"><h3>Journey & dates <span class="mu">pick a status or type a date; the other fills itself</span></h3><div class="egj">' +
       '<div class="egj-eta"><label class="egj-d">ETD (planned dispatch)<input type="date" data-alias="sched" value="' + esc(val('sched')) + '"></label><label class="egj-d">ETA (UAE warehouse)<input type="date" data-e="etaManual" value="' + esc(val('etaManual')) + '"><small class="mu" id="egf-eta"></small></label></div>' +
@@ -328,11 +439,11 @@
           (fb ? '<label class="egj-d">Free days<input type="text" inputmode="numeric" data-num="1" data-e="' + fb.ft + '" value="' + esc(val(fb.ft)) + '" placeholder="' + freeDays(fb, null) + '"></label><label class="egj-d">Free time ends<input type="date" data-e="' + fb.fe + '" value="' + esc(val(fb.fe)) + '"><small class="mu egj-ft" data-ftb="' + fb.k + '"></small></label>' : '<span></span><span></span>') + '</div>'; }).join('') +
       '</div><div class="egj-rf"><span class="egj-l">Reefer check at booking</span><label class="egj-d">Temperature (°C)<input type="text" inputmode="text" autocomplete="off" data-num="1" data-e="temp" value="' + esc(val('temp')) + '" placeholder="e.g. -18"></label><label class="egj-d">Reefer condition<select data-e="reefer">' + reeferOpts(val('reefer')) + '</select></label><label class="egj-d egj-w">Temperature note<input data-e="tempNote" value="' + esc(val('tempNote')) + '"></label></div>' +
       '<div class="mu" style="margin-top:6px">Leave ETA empty to use ATD (or ETD) + ' + esc(setg().transitDays || 8) + ' transit days. Free days empty = the default for that border.</div></div>' +
-      '<div class="egf-sec" id="egs-pay"><h3>Payments & notes</h3><div class="egj">' + [['Supplier payment', 'supPay', 'dSupPay'], ['Freight payment (truck)', 'frPay', 'dFrPay']].map(function (x) { return '<div class="egj-r"><span class="egj-l">' + x[0] + '</span>' + sel(x[1]) + '<label class="egj-d">Paid on<input type="date" data-e="' + x[2] + '" value="' + esc(val(x[2])) + '"></label></div>'; }).join('') + '</div>' +
+      '<div class="egf-sec" id="egs-pay"><h3>Payments & costs <span class="mu">all amounts are kept on this shipment · statuses fill themselves</span></h3>' + ['finSup', 'finAs', 'finCost', 'finSaf', 'finFr', 'finMx'].map(function (k) { return '<input type="hidden" data-e="' + k + '">'; }).join('') + '<div id="egfin"></div>' +
       '<label style="display:block;margin-top:10px">Remarks<textarea data-e="remarks" rows="3">' + esc(val('remarks')) + '</textarea></label></div>' +
       '<div class="egf-chk" id="egf-chk"></div>' +
       '<div class="egf-foot"><button id="edel" type="button" style="' + (r && can('egDel') ? '' : 'visibility:hidden') + '">Delete</button><span><button data-x="ov3" type="button">Cancel</button> <button class="p" id="esv" type="button">' + (r ? 'Save changes' : 'Save shipment') + '</button></span></div>';
-    var fm = $('eform'); fm.innerHTML = h; fm.classList.add('egf');
+    var fm = $('eform'); fm.innerHTML = h; fm.classList.add('egf'); finForm(fm, o, !r);
     var its = (r || pre) ? itemsOf(r || pre) : [], ob = String(val('batch') || '').trim();
     if (ob && its.length && its.every(function (i) { return !i.b; })) its.forEach(function (i) { i.b = ob; });
     if (its.length) its.forEach(egAddItem); else egAddItem();
@@ -460,6 +571,8 @@
   // ------------------------------------------------------------------ wiring
   var css = document.createElement('style');
   css.textContent = [
+    '.egfin-b{border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin:10px 0;background:#fcfdfc}.egfin-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}.egfin-h b{font-size:14px}.egfin-h [data-ft]{margin-left:auto;font-size:13px;text-align:right}.egfin-h [data-ft] .egb{display:inline-block;width:auto;margin-right:4px}.egfin-s{font-weight:600;font-size:13px;margin:10px 0 4px;color:#374151}' +
+    '.egfin-t{min-width:640px}.egfin-t td{padding:3px 4px}.egfin-t input,.egfin-t select{width:100%;min-width:0;box-sizing:border-box;padding:6px 7px;font-size:13px}.egfx{border:0;background:none;color:#b42318;font-size:18px;cursor:pointer}.egfin-b .sm[data-fadd]{margin-top:6px}' +
     '.egwa{background:#25d366;color:#fff;border:0;border-radius:8px;padding:6px 10px;font-weight:700;font-size:12px;cursor:pointer;text-decoration:none;display:inline-block}.egwa.off{background:#cfd8d3;color:#4b5563}.egc-a .egwa.ic,.egwa.ic{padding:4px 9px;font-size:14px;flex:0 0 auto!important;width:auto!important}.egwa.big{font-size:16px;padding:12px 18px}' +
     '.egban{display:block!important;text-align:left;cursor:pointer;margin:0 0 10px;padding:10px 14px;border-radius:12px;background:#fff7e6;border:1px solid #f3c66b;font-size:14px}.egban.g{background:#e6f7ee;border-color:#8fd3ae}.okc{color:var(--acd)}' +
     '.egdu{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--bd);font-size:13px}.egdu.bad{box-shadow:inset 3px 0 0 var(--er);padding-left:8px}.egdu-n{margin-top:3px;font-style:italic}.egdu-a{display:flex;gap:6px;align-items:flex-start;flex-shrink:0}.egdu-old{margin-top:8px}.egdu-old .egdu{opacity:.75}' +
@@ -587,13 +700,15 @@
       if (x === 'drefresh') return loadDrv(true); if (x === 'dnotif') { if (Notification.permission === 'granted') return alert('The 9:00 reminder is on in this browser. It shows while the app is open (a tab can stay in the background).'); return Notification.requestPermission().then(function () { render(); notifyCheck(); }); }
       var x = b.dataset.egx; if (x === 'new') return openForm(); if (x === 'report') return report(); if (x === 'freedef') return freeDefaults(); if (!r) return;
       if ((x === 'next' || x === 'edit' || x === 'paid' || x === 'fix') && locked(r)) return alert(r.month + ' is closed and this truck is delivered, so it is view only. Ask the admin to reopen the month.');
-      if (x === 'wa') return waAsk(r); if (x === 'next') return nextStep(r); if (x === 'edit') return openForm(r); if (x === 'paid') return markPaid(r, b.dataset.k); if (x === 'fix') return openForm(r, null, b.dataset.sec); }); }
+      if (x === 'wa') return waAsk(r); if (x === 'next') return nextStep(r); if (x === 'edit') return openForm(r); if (x === 'paid') return openForm(r, null, 'pay'); if (x === 'fix') return openForm(r, null, b.dataset.sec); }); }
   // take over the Egypt entry form, the overview and the details view
   window.openEg = function (r, pre) { return openForm(r, pre); };
-  if (typeof window.renderEg === 'function') { var oRender = window.renderEg; window.renderEg = function () { var x = oRender.apply(this, arguments); try { setup(); render(); loadDrv(); } catch (e) { console.error(e); } return x; }; }
+  if (typeof window.renderEg === 'function') { var oRender = window.renderEg; window.renderEg = function () { var x = oRender.apply(this, arguments); try { setup(); render(); loadDrv(); if (typeof renderMx === 'function') renderMx(); } catch (e) { console.error(e); } return x; }; }
   if (typeof window.egDetail === 'function') { var oDet = window.egDetail; window.egDetail = function (r) { var x = oDet.apply(this, arguments);
     try { var hb = [].filter.call(document.querySelectorAll('#dt b'), function (b) { return b.textContent === 'Milestones'; })[0]; if (hb && r) { hb.textContent = 'Journey'; hb.parentNode.querySelector('.ms').outerHTML = timeline(r); }
       var g = groupOf(r); if (g.length > 1) { var tl = document.querySelector('#dt .egtl'); if (tl) tl.insertAdjacentHTML('beforebegin', '<div class="egx-sib" style="margin:6px 0"><b>Invoice ' + esc(r.inv || '') + ' · ' + g.length + ' trucks:</b> ' + g.map(function (x, i) { return '<span class="chip' + (x === r ? ' cg' : '') + '">Truck ' + (i + 1) + ' · ' + esc(x.container || x.vehicle || '#' + x.sr) + (x.driver ? ' · ' + esc(x.driver) : '') + ' · ' + esc(x.position || '') + '</span>'; }).join(' ') + '</div>'); }
+      if (r) { var tlp = document.querySelector('#dt .egtl'); if (tlp) { var pw = document.createElement('div'); pw.className = 'egfin-sum'; pw.innerHTML = finSummary(r); tlp.parentNode.insertBefore(pw, tlp.nextSibling);
+        var pb = pw.querySelector('[data-fgo]'); if (pb) pb.onclick = function () { hide('ov2'); openForm(r, null, 'pay'); }; } }
       var s9 = r && stg(r); if (r && can('egEdit') && s9 >= K.TOPORT && s9 <= K.TOWH) { var tl2 = document.querySelector('#dt .egtl'); if (tl2) { var dw = document.createElement('div'); dw.style.margin = '8px 0'; dw.innerHTML = waBtn(r) + ' <span class="mu">Ask ' + esc(r.driver || 'the driver') + ' for an update' + (r.mobile ? ' · ' + esc(r.mobile) : '') + '</span>'; tl2.parentNode.insertBefore(dw, tl2); var wb = dw.querySelector('.egwa'); if (wb) wb.onclick = function () { waAsk(r); }; } }
       var kvb = [].filter.call(document.querySelectorAll('#dt .kv span'), function (s) { return s.textContent === 'Vehicle'; })[0]; if (kvb) kvb.textContent = 'Truck plate no.';
       var kc = [].filter.call(document.querySelectorAll('#dt .kv span'), function (s) { return s.textContent === 'Total CTN'; })[0]; if (kc && r && kc.nextElementSibling && kc.nextElementSibling.textContent.trim() === '-' && ctnOf(r)) kc.nextElementSibling.textContent = nf(ctnOf(r)); } catch (e) {} return x; }; }
