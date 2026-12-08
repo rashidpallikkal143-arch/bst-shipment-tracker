@@ -332,6 +332,22 @@
       (sf.amt ? line('Safaga clearing agent', 'EGP ' + nf(num(sf.amt)) + (sf.agent ? ' · ' + esc(sf.agent) : '') + ' ' + stChip(sf.d ? 'Paid' : 'Unpaid')) : '') +
       (f.usd || f.paid ? line('Truck freight', '$ ' + nf(f.usd) + ' · advance $ ' + nf(Math.round(f.advU)) + (f.advE ? ' (EGP ' + nf(f.advE) + ')' : '') + ' · driver cash AED ' + nf(f.cashA) + ' ($ ' + nf(f.cashU) + ') · balance $ ' + nf(Math.round(f.bal * 100) / 100) + ' ' + stChip(f.st)) : '') +
       (mx.length ? line('Matex (UAE clearing)', 'AED ' + nf(ma) + ' · paid ' + nf(mp) + ' ' + stChip(ma && mp >= ma ? 'Paid' : mp ? 'Part paid' : 'Unpaid')) : '') + '</div>'; }
+  // supplier dropdown: the Egypt supplier list (🏭 Suppliers), the shipment's own name if it is not in the list yet, and a quick add
+  function supSelect(cur) { var L = (window.EGSUP || []).filter(function (x) { return x.active !== 'no' || x.name === cur; }), has = L.some(function (x) { return x.name.toLowerCase() === String(cur || '').trim().toLowerCase(); });
+    return '<label>Supplier (Egypt) <a class="eglnk" data-egsupm="1" style="font-weight:400">manage list</a><select data-e="supplier" id="egf-supsel"><option value="">- choose supplier -</option>' +
+      (cur && !has ? '<option value="' + esc(cur) + '" selected>' + esc(cur) + ' (not in the supplier list)</option>' : '') +
+      L.map(function (x) { return '<option value="' + esc(x.name) + '"' + (x.name.toLowerCase() === String(cur || '').trim().toLowerCase() ? ' selected' : '') + '>' + esc(x.name) + (x.city ? ' · ' + esc(x.city) : '') + '</option>'; }).join('') +
+      (can('egEdit') ? '<option value="__new">+ Add new supplier…</option>' : '') + '</select></label>'; }
+  function supWire(fm) { var sl = fm.querySelector('#egf-supsel'); if (!sl) return; var prev = sl.value;
+    sl.addEventListener('focus', function () { prev = sl.value; });
+    sl.addEventListener('change', function () { if (sl.value !== '__new') { prev = sl.value; return; } sl.value = prev;
+      modal('New Egypt supplier', '<label>Supplier name<input id="egns-n" placeholder="e.g. Wega Foods"></label><label>Phone<input id="egns-p" placeholder="+20…"></label><label>City<input id="egns-c"></label><div class="mu">More details can be added later in 🏭 Suppliers.</div>', 'Add supplier',
+        function (m) { var n = m.querySelector('#egns-n').value.trim(); if (!n) throw new Error('Enter the supplier name.');
+          return B.call('saveSupplier', { name: n, phone: m.querySelector('#egns-p').value, city: m.querySelector('#egns-c').value }).then(function () { return loadSups(true); }).then(function () {
+            var o = document.createElement('option'); o.value = n; o.textContent = n; sl.insertBefore(o, sl.lastElementChild); sl.value = n; prev = n; }); }); });
+    var mg = fm.querySelector('[data-egsupm]'); if (mg) mg.onclick = function (e) { e.preventDefault(); if (window.openSuppliers) openSuppliers(); }; }
+  function loadSups(force) { if (!force && window.EGSUP) return Promise.resolve(window.EGSUP); return B.call('getSuppliers').then(function (l) { window.EGSUP = l || []; return window.EGSUP; }, function () { window.EGSUP = window.EGSUP || []; return window.EGSUP; }); }
+  window.EGSUPLOAD = loadSups;
   // the form part "Payments & costs": M holds the six blocks while the form is open
   function finForm(fm, o0, isNewRec) {
     var o = Object.assign({}, o0 || {});
@@ -425,7 +441,7 @@
     var h = '<div class="egf-top"><h2>' + (r ? 'Edit Egypt shipment · ' + esc(r.month) + ' · #' + esc(r.sr) : pre ? 'New Egypt shipment from ' + esc(pre.poNo || 'purchase order') : 'New Egypt shipment') + '</h2><button data-x="ov3" type="button">Close</button></div>' +
       '<div class="egf-nav">' + SEC.map(function (x) { return '<button type="button" data-egs="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<div class="egf-sec" id="egs-order"><h3>Order & invoice</h3><div class="g"><label>Month<select id="ef-m"' + (r ? ' disabled' : '') + '>' + E.months.filter(function (m) { return r || m === cur || !monClosed(m); }).map(function (m) { return '<option' + (m === cur ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></label>' +
-      inp('sr', 'Order no.', 'number', ' placeholder="auto"') + inp('supplier', 'Supplier (Egypt)', '', ' list="egf-sup" placeholder="e.g. Wega Foods"') + inp('inv', 'Invoice no.', '', ' placeholder="needed at purchase booking"') + inp('invDate', 'Invoice date', 'date') +
+      inp('sr', 'Order no.', 'number', ' placeholder="auto"') + supSelect(val('supplier')) + inp('inv', 'Invoice no.', '', ' placeholder="needed at purchase booking"') + inp('invDate', 'Invoice date', 'date') +
       inp('poNo', 'PO / schedule no.') + '<input type="hidden" data-e="poId" value="' + esc(val('poId')) + '">' + inp('brand', 'Brand') + inp('origin', 'Origin') + inp('sched', 'ETD (planned dispatch)', 'date') + '<input type="hidden" data-e="invAmt" value="' + esc(val('invAmt')) + '"></div>' +
       '<datalist id="egf-sup">' + Object.keys(sups).sort().map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist></div>' +
       '<div class="egf-sec" id="egs-items"><h3><span id="egx-p1">Products</span> <button id="eai" type="button">+ Add product</button></h3><div id="eits"></div><div class="g" style="margin-top:10px">' + inp('ctn', 'Total CTN (auto)', 'number') + inp('pallets', 'Total pallets (auto)', 'number') + '</div></div>' +
@@ -443,7 +459,7 @@
       '<label style="display:block;margin-top:10px">Remarks<textarea data-e="remarks" rows="3">' + esc(val('remarks')) + '</textarea></label></div>' +
       '<div class="egf-chk" id="egf-chk"></div>' +
       '<div class="egf-foot"><button id="edel" type="button" style="' + (r && can('egDel') ? '' : 'visibility:hidden') + '">Delete</button><span><button data-x="ov3" type="button">Cancel</button> <button class="p" id="esv" type="button">' + (r ? 'Save changes' : 'Save shipment') + '</button></span></div>';
-    var fm = $('eform'); fm.innerHTML = h; fm.classList.add('egf'); finForm(fm, o, !r);
+    var fm = $('eform'); fm.innerHTML = h; fm.classList.add('egf'); finForm(fm, o, !r); supWire(fm);
     var its = (r || pre) ? itemsOf(r || pre) : [], ob = String(val('batch') || '').trim();
     if (ob && its.length && its.every(function (i) { return !i.b; })) its.forEach(function (i) { i.b = ob; });
     if (its.length) its.forEach(egAddItem); else egAddItem();
@@ -703,7 +719,7 @@
       if (x === 'wa') return waAsk(r); if (x === 'next') return nextStep(r); if (x === 'edit') return openForm(r); if (x === 'paid') return openForm(r, null, 'pay'); if (x === 'fix') return openForm(r, null, b.dataset.sec); }); }
   // take over the Egypt entry form, the overview and the details view
   window.openEg = function (r, pre) { return openForm(r, pre); };
-  if (typeof window.renderEg === 'function') { var oRender = window.renderEg; window.renderEg = function () { var x = oRender.apply(this, arguments); try { setup(); render(); loadDrv(); if (typeof renderMx === 'function') renderMx(); } catch (e) { console.error(e); } return x; }; }
+  if (typeof window.renderEg === 'function') { var oRender = window.renderEg; window.renderEg = function () { var x = oRender.apply(this, arguments); try { setup(); render(); loadDrv(); if (typeof renderMx === 'function') renderMx(); if (!window.EGSUP) loadSups(); } catch (e) { console.error(e); } return x; }; }
   if (typeof window.egDetail === 'function') { var oDet = window.egDetail; window.egDetail = function (r) { var x = oDet.apply(this, arguments);
     try { var hb = [].filter.call(document.querySelectorAll('#dt b'), function (b) { return b.textContent === 'Milestones'; })[0]; if (hb && r) { hb.textContent = 'Journey'; hb.parentNode.querySelector('.ms').outerHTML = timeline(r); }
       var g = groupOf(r); if (g.length > 1) { var tl = document.querySelector('#dt .egtl'); if (tl) tl.insertAdjacentHTML('beforebegin', '<div class="egx-sib" style="margin:6px 0"><b>Invoice ' + esc(r.inv || '') + ' · ' + g.length + ' trucks:</b> ' + g.map(function (x, i) { return '<span class="chip' + (x === r ? ' cg' : '') + '">Truck ' + (i + 1) + ' · ' + esc(x.container || x.vehicle || '#' + x.sr) + (x.driver ? ' · ' + esc(x.driver) : '') + ' · ' + esc(x.position || '') + '</span>'; }).join(' ') + '</div>'); }

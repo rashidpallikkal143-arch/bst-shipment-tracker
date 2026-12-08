@@ -137,6 +137,12 @@ service cloud.firestore {
     }
 
     // product master: barcode -> product details
+    // Egypt supplier master
+    match /suppliers/{id} {
+      allow read: if can('egView') || can('asView') || isUser('backup-bot');
+      allow create, update: if (can('egEdit') || can('settings')) && request.resource.data.sc == 'eg';
+      allow delete: if can('egDel') || can('settings');
+    }
     match /products/{id} {
       allow read: if can('egView') || can('gView') || can('rrView') || can('rmView') || can('settings') || isUser('backup-bot');
       allow create, update: if can('egEdit') || can('gEdit') || can('rrEdit') || can('rmEdit') || can('settings');

@@ -227,3 +227,10 @@ Statuses fill themselves (Advance paid / Part paid / Paid; the supplier and frei
 The **Matex Payments report** on the Egypt page is built from F on every shipment (no separate entry form any more). Older Matex entries made separately still show as "older entry"; an admin can **Move them into their shipments** (matched by container number), and opening a shipment brings its older entries in.
 
 The Al Saih P&L offers C, D and the freight advance as one-click expenses and uses B's amount as the invoice total; the BST Accounts sheet offers the Al Saih invoice, both parts of the freight and the Matex payments.
+
+## Egypt suppliers (supplier list)
+
+- **🏭 Suppliers** in the Egypt toolbar: add, edit, deactivate or delete Egypt suppliers with name (and Arabic name), contact person, phones, email, city, address, tax and commercial registry numbers, usual invoice currency, payment terms, bank and account / IBAN, products supplied and notes. Each supplier shows its shipments, cartons, last shipment, open supplier balance and latest shipments.
+- Names already used in shipments but not in the list are shown with **Add them to the list**.
+- The shipment form's **Supplier (Egypt)** is now a dropdown of the active suppliers, with **+ Add new supplier…** for a quick add. A shipment whose name is not in the list keeps it, marked "(not in the supplier list)".
+- Stored in Firestore `suppliers` (`sc` = `eg`); readable with Egypt view, changed with Egypt edit / delete; included in the backup.
